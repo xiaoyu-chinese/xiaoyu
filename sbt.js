@@ -597,9 +597,17 @@ function sbtResult(u, r){
   </div>`;
   if(over) h+=`<div class="card sbt-warn">⏰ Thời gian làm bài lần này đã vượt quá 1 giờ 30 phút, cố gắng tăng tốc ở lần sau nhé!</div>`;
 
-  // script phần nghe
+  // script phần nghe (toàn bài) — ghép từ SBT_EXPLAIN nếu có
+  const _exL=(SBT_EXPLAIN[u.id]||{}).L||{};
+  const _full=Object.keys(_exL).map(Number).sort((a,b)=>a-b)
+      .map(n=>`【Câu ${n}】\n${(_exL[n].script||'').replace(/^【[^】]*】\n/,'')}`).join('\n\n');
+  const _inner=_full
+      ?`<div class="passage" style="white-space:pre-line">${esc(_full)}</div>`
+      :(u.listening.script
+          ?`<div class="passage">${esc(u.listening.script)}</div><div class="muted">${esc(u.listening.scriptVi)}</div>`
+          :`<p class="muted">Script đoạn nghe đang được cô cập nhật. Khi có, bạn xem sai ở đâu tại đây nhé.</p>`);
   h+=`<div class="card"><div class="spread"><h3>🎧 Script phần nghe</h3><button class="btn mini ghost" id="togscript">Xem script</button></div>
-     <div id="scriptbox" hidden>${u.listening.script?`<div class="passage">${esc(u.listening.script)}</div><div class="muted">${esc(u.listening.scriptVi)}</div>`:`<p class="muted">Script đoạn nghe đang được cô cập nhật. Khi có, bạn xem sai ở đâu tại đây nhé.</p>`}</div></div>`;
+     <div id="scriptbox" hidden>${_inner}</div></div>`;
 
   // Xem lại bài: giữ giao diện làm bài, đúng xanh / sai đỏ + giải thích tại chỗ
   h+=sbtReviewHtml(u, r);
@@ -635,6 +643,54 @@ async function gradeZaoju(id, zj){
   }
 }
 
+/* ---------------- SCRIPT 听力原文 + GIẢI THÍCH TỪNG CÂU ----------------
+ * SBT_EXPLAIN[bài].L[số câu] = {script, why}  (câu NGHE: script = 录音原文)
+ * SBT_EXPLAIN[bài].R[số câu] = {why}          (câu ĐỌC: chỉ giải thích)
+ * Hiện khi học sinh chọn SAI. Bài nào chưa có thì dùng chú thích mặc định.
+ */
+const SBT_EXPLAIN = {
+  1: {
+    L: {
+      1:{script:'女：我不知道护照在哪儿。你帮我找找。\n男：你别着急，我看看是不是在书包里。',
+         why:'Hội thoại nói về việc tìm HỘ CHIẾU (护照) không biết để đâu, nhờ xem trong cặp sách → chọn tranh liên quan đến hộ chiếu. Đáp án: A.'},
+      2:{script:'男：这是你的行李箱吗？\n女：是的。我出去旅游的时候都带着它。',
+         why:'Nói về chiếc VALI (行李箱) luôn mang theo khi đi du lịch → chọn tranh cái vali. Đáp án: C.'},
+      3:{script:'女：那是我们新来的老师吗？看上去很年轻。\n男：是。这个新来的老师30多岁，但是看起来像大学生。',
+         why:'Nói về GIÁO VIÊN MỚI trông rất trẻ, như sinh viên → chọn tranh người giáo viên trẻ. Đáp án: B.'},
+      4:{script:'男：哪个是你的箱子？我帮你拿。\n女：那个画着花的红箱子就是。你看，在最下面。\n问：男的要帮女的做什么？',
+         why:'Nam nói 「我帮你拿」= giúp LẤY vali. Vali đã nhìn thấy ("在最下面") nên không phải tìm (B 找) hay mua (A 买). Đáp án: C 拿箱子 (lấy vali).'},
+      5:{script:'女：你站在中间吧，你最高。\n男：还是女孩儿站在中间吧，男孩儿站旁边。\n问：男的觉得应该让谁站在中间？',
+         why:'Nữ bảo nam đứng giữa vì cao nhất, nhưng theo Ý NAM thì 「还是女孩儿站在中间吧」→ để BÉ GÁI đứng giữa. Bẫy là C 最高的人 (chính là nam, nhưng nam từ chối). Đáp án: B 女孩儿.'},
+      6:{script:'女：飞机早就到了，他为什么还没出来？\n男：可能还在等行李吧。\n女：那个拿着大包的男人是不是他？\n男：好像就是他。\n问：说话人在做什么？',
+         why:'Hai người ở sân bay chờ một người ra ("飞机早就到了", "是不是他") → họ đang ĐÓN NGƯỜI. C 等行李 là việc của người được đón, không phải người nói. Đáp án: A 接人.'},
+      7:{script:'女：我的好朋友下个星期从国外回来，我想去机场接他。\n问：说话人下周为什么要去机场？',
+         why:'「我想去机场接我的好朋友」= đi ĐÓN BẠN. Bẫy: 国外 chỉ là nơi bạn trở về, không phải người nói ra nước ngoài (B). Đáp án: C 接朋友.'},
+      8:{script:'男：虽然只出去住两天，但妻子自己就带了两个箱子的东西，丈夫还要再找一个行李箱带他的衣服。\n问：他们一共要带几个行李箱？',
+         why:'Vợ mang 2 vali + chồng thêm 1 vali = 3. Đáp án: C 三个.'},
+      9:{script:'【Đoạn chung câu 9–10】\n今天下午我在学校门口接新来的王老师。我看过他的照片，看起来30多岁，身高有一米七，有点瘦。我在学校门口等了十多分钟，一直没看到他。这个时候，站在我旁边的女人对我说："她就是我要接的人"。她看起来比照片上年轻很多，头发也比照片上长，我以为她是一个学生呢。\n问9：说话人在学校门口做什么？',
+         why:'「我在学校门口接新来的王老师」→ người nói đang ĐÓN GIÁO VIÊN MỚI. Đáp án: C 接新老师.'},
+      10:{script:'【Đoạn chung câu 9–10】\n今天下午我在学校门口接新来的王老师。我看过他的照片，看起来30多岁，身高有一米七，有点瘦。我在学校门口等了十多分钟，一直没看到他。这个时候，站在我旁边的女人对我说："她就是我要接的人"。她看起来比照片上年轻很多，头发也比照片上长，我以为她是一个学生呢。\n问10：新来的老师看起来怎么样？',
+          why:'Cô giáo thật 「比照片上年轻很多，头发也比照片上长」→ TRẺ HƠN trong ảnh (B). C sai vì tóc DÀI hơn chứ không ngắn hơn; A (gầy hơn) không được nhắc tới. Đáp án: B 比照片上年轻.'}
+    },
+    R: {
+      11:{why:'Hỏi "đó là ai, sao chưa gặp cô ấy" → câu đáp giới thiệu người đó: 「那是我妹妹，我带她来的」. Đáp án: D.'},
+      12:{why:'Hỏi "trong ảnh ai là anh trai" → câu đáp chỉ vị trí: 「左边第二个。他跟我长得不像」. Đáp án: C.'},
+      13:{why:'Nhận lại vali / cảm ơn → nhân viên đáp 「不客气，我可以看一下您的护照吗？」. Đáp án: F.'},
+      14:{why:'Nói về so sánh chiều cao ("cao hơn bạn") → câu đáp cũng về chiều cao: 「我们身高都是一米七，但是她比我瘦」. Đáp án: A.'},
+      15:{why:'Báo mất vali → câu trấn an 「别着急，我去服务台问问，会找到的」. Đáp án: B.'},
+      16:{why:'「有（重要）的事情可以给我妈妈打电话」= việc QUAN TRỌNG. Đáp án: C 重要.'},
+      17:{why:'「谢谢你们的（帮助）」= cảm ơn sự GIÚP ĐỠ. Đáp án: D 帮助.'},
+      18:{why:'「你的箱子（应该）可以找到」= CHẮC LÀ/NÊN sẽ tìm được. Đáp án: F 应该.'},
+      19:{why:'「他们长得很（像）」= trông rất GIỐNG nhau. Đáp án: A 像.'},
+      20:{why:'「我（以为）钱包丢了，但是在书包里找到了」= CỨ TƯỞNG mất ví. Đáp án: B 以为.'},
+      21:{why:'Đoạn văn: 「我好像在哪儿见过她」→ người nói HÌNH NHƯ ĐÃ GẶP. A (rất cao), B (da đen — thực ra là tóc đen 头发很黑) đều sai. Đáp án: C 他好像见过.'},
+      22:{why:'「妻子一回家就帮他找到了…他忘了护照在箱子里」→ đồ của ông Lý ĐÃ TÌM THẤY. Đáp án: B 他的东西找到了.'},
+      23:{why:'「一个头发很长的年轻女孩儿…穿着黑色的上衣、红色的裤子」→ cô gái mặc QUẦN ĐỎ. Đáp án: B 女孩儿穿着红裤子.'},
+      24:{why:'「我右边是一个个子很高的男孩儿…手里拿着一个大包」→ cậu bên phải CẦM TÚI TO. Đáp án: C 拿着一个大包.'}
+    }
+  }
+};
+
 /* ---------------- XEM LẠI BÀI (review: giữ giao diện làm bài) ---------------- */
 function sbtReviewHtml(u, r){
   const g={}; r.obj.forEach(o=>g[o.n]=o);
@@ -643,6 +699,11 @@ function sbtReviewHtml(u, r){
   const optRow=(n,key,label)=>{const o=g[n];const isAns=key===o.ans,isGot=key===o.got;const cls=isAns?'rv-correct':(isGot?'rv-wrong':'');const mark=isAns?'✓':(isGot?'✗':'');return `<div class="opt-row ${cls}"><b>${key}</b><span>${esc(label)}</span><i class="rv-mark">${mark}</i></div>`;};
   const exp=(t)=> t?`<div class="rv-exp">💡 ${esc(t)}</div>`:'';
   const pickLine=(o,ansExtra='')=>`<div class="rv-pick">Bạn chọn: <b class="${o.ok?'rv-ok':'rv-no'}">${o.got?esc(o.got):'—'}</b> · Đáp án: <b class="rv-ok">${esc(o.ans)}${ansExtra}</b></div>`;
+  // Script 听力原文 + giải thích từng câu (hiện khi SAI)
+  const EX=(SBT_EXPLAIN[u.id]||{}), EXL=EX.L||{}, EXR=EX.R||{};
+  const scriptBlk=(s)=> s?`<div style="margin-top:8px"><div style="font-weight:700;font-size:13px;opacity:.7;margin-bottom:3px">🎧 Nội dung nghe (录音原文)</div><div class="passage" style="white-space:pre-line">${esc(s)}</div></div>`:'';
+  const lblk=(n,fb)=>{const e=EXL[n]; if(!e) return exp(fb); return scriptBlk(e.script)+exp(e.why);};
+  const rblk=(n)=>{const e=EXR[n]; return (e&&e.why)?exp(e.why):'';};
   let h='';
 
   // ---- NGHE ----
@@ -650,12 +711,12 @@ function sbtReviewHtml(u, r){
   h+=`<h4 class="sbt-part">Phần 1</h4>`;
   L.part1.items.forEach(it=>{ const o=g[it.n];
     h+=qhead(it.n)+`<div class="pic-pick-rv">`+['A','B','C','D'].map(k=>{const isAns=k===o.ans,isGot=k===o.got;const cls=isAns?'rv-correct':(isGot?'rv-wrong':'');return `<div class="pprv ${cls}"><img src="${L.pics[k]}"><span>${k} ${isAns?'✓':(isGot?'✗':'')}</span></div>`;}).join('')+`</div>`;
-    if(!o.ok) h+=exp(`Đáp án đúng: ảnh ${o.ans}.`);
+    if(!o.ok) h+=lblk(it.n, `Đáp án đúng: ảnh ${o.ans}.`);
   });
   [['Phần 2',L.part2],['Phần 3',L.part3]].forEach(([t,part])=>{ h+=`<h4 class="sbt-part">${t}</h4>`;
     part.items.forEach(it=>{ const o=g[it.n];
       h+=qhead(it.n)+Object.keys(it.opts).map(k=>optRow(it.n,k,it.opts[k])).join('');
-      if(!o.ok) h+=exp(`Đáp án ${o.ans}: ${it.opts[o.ans]} (${it.optsVi[o.ans]}).`);
+      if(!o.ok) h+=lblk(it.n, `Đáp án ${o.ans}: ${it.opts[o.ans]} (${it.optsVi[o.ans]}).`);
     });
   });
   h+=`</div>`;
@@ -665,20 +726,20 @@ function sbtReviewHtml(u, r){
   h+=`<h4 class="sbt-part">Phần 1 (nối câu)</h4><div class="match-bank">${Object.keys(R.part1.options).map(k=>`<div class="mb"><b>${k}</b> ${esc(R.part1.options[k])}</div>`).join('')}</div>`;
   R.part1.items.forEach(it=>{ const o=g[it.n];
     h+=`<div class="q ${o.ok?'':'rv-qbad'}">${qhead(it.n)}<div class="rv-qt">${esc(it.q)}</div>${pickLine(o)}`;
-    if(!o.ok) h+=exp(`${R.part1.options[o.ans]} — ${R.part1.optionsVi[o.ans]}`);
+    if(!o.ok) h+=exp(`${R.part1.options[o.ans]} — ${R.part1.optionsVi[o.ans]}`)+rblk(it.n);
     h+=`</div>`;
   });
   h+=`<h4 class="sbt-part">Phần 2 (điền từ)</h4><div class="match-bank">${Object.keys(R.part2.words).map(k=>`<div class="mb"><b>${k}</b> ${esc(R.part2.words[k])}</div>`).join('')}</div>`;
   R.part2.items.forEach(it=>{ const o=g[it.n];
     h+=`<div class="q ${o.ok?'':'rv-qbad'}">${qhead(it.n)}<div class="rv-qt">${esc(it.q)}</div>${pickLine(o,' ('+esc(R.part2.words[o.ans])+')')}`;
-    if(!o.ok) h+=exp(it.vi);
+    if(!o.ok) h+=exp(it.vi)+rblk(it.n);
     h+=`</div>`;
   });
   h+=`<h4 class="sbt-part">Phần 3 (đọc hiểu)</h4>`;
   R.part3.items.forEach(it=>{ const o=g[it.n];
     if(!it.sharePassage) h+=`<div class="passage">${esc(it.passage)}<div class="muted" style="margin-top:6px">${esc(it.passageVi)}</div></div>`;
     h+=`<div class="q ${o.ok?'':'rv-qbad'}">${qhead(it.n)}<div class="rv-qt">${esc(it.q)} <span class="muted">(${esc(it.qVi)})</span></div>`+Object.keys(it.opts).map(k=>optRow(it.n,k,it.opts[k])).join('');
-    if(!o.ok) h+=exp(`Đáp án ${o.ans}: ${it.opts[o.ans]} (${it.optsVi[o.ans]}).`);
+    if(!o.ok) h+=exp(`Đáp án ${o.ans}: ${it.opts[o.ans]} (${it.optsVi[o.ans]}).`)+rblk(it.n);
     h+=`</div>`;
   });
   h+=`</div>`;
