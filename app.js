@@ -152,7 +152,6 @@ const NAV_GROUPS=[
     {id:'test',    ic:'🧪', t:'Kiểm tra'},
   ]},
   {label:'CÔNG CỤ HỌC TẬP',items:[
-    {id:'review',  ic:'🔁', t:'Ôn tập thông minh'},
     {id:'practice',ic:'🎲', t:'Trung tâm luyện tập'},
     {id:'list',    ic:'📖', t:'Sổ tay từ vựng'},
     {id:'mywords', ic:'⭐', t:'Từ vựng của tôi'},
@@ -395,7 +394,7 @@ function pageLesson(id){
     if(s==='ontap'){ const el=document.getElementById('sec-ontap'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
     else if(s==='tumoi'){ reviewPickGame('lesson', STATE.lesson); }
     else if(s==='sbt'){ go('exercise'); }
-    else if(s==='tuchon'){ go('review'); }
+    else if(s==='tuchon'){ go('practice'); }
   });
   maybeOnboard();
 }
@@ -414,7 +413,7 @@ function updateDashStats(){
   set('sc0',dueList().length+' từ');set('sc1',dueOnKey(keyPlus(1))+' từ');set('sc2',dueOnKey(keyPlus(2))+' từ');
   const tip=document.getElementById('tip-txt');
   if(tip){ tip.innerHTML = weak>0
-    ? `Bạn có <b>${weak}</b> từ hay quên. Ôn kỹ ở phần <b>间隔复习</b> hoặc <b>Ôn tập thông minh</b> để củng cố nhé!`
+    ? `Bạn có <b>${weak}</b> từ hay quên. Ôn kỹ ở phần <b>间隔复习</b> trong Trung tâm luyện tập để củng cố nhé!`
     : (due>0?`Có <b>${due}</b> từ đến hạn ôn hôm nay. Hoàn thành lượt ôn để giữ tiến độ nhé!`:`Tuyệt vời! Hôm nay không còn từ đến hạn. Học <b>今日新词</b> để tiến xa hơn nhé!`); }
 }
 function renderDashCard(){
@@ -969,8 +968,18 @@ function startTemplatePractice(kind, sourceWords){
   };
   document.addEventListener('keydown',templateEnter);
   const sentenceTokens=sentence=>{
-    try{if(window.Intl&&Intl.Segmenter){const seg=new Intl.Segmenter('zh',{granularity:'word'});const out=[...seg.segment(sentence)].map(x=>x.segment.trim()).filter(x=>x&&!/^[，。！？、,.!?；：]+$/.test(x));if(out.length>1)return out;}}catch(e){}
-    return Array.from(sentence).filter(x=>!/[，。！？、,.!?；：]/.test(x));
+    let out=[];
+    try{if(window.Intl&&Intl.Segmenter){const seg=new Intl.Segmenter('zh',{granularity:'word'});out=[...seg.segment(sentence)].map(x=>x.segment.trim()).filter(x=>x&&!/^[，。！？、,.!?；：]+$/.test(x));}}catch(e){}
+    if(out.length<2)out=Array.from(sentence).filter(x=>!/[，。！？、,.!?；：]/.test(x));
+    // Gộp các tổ hợp từ vựng dễ nhận biết để tránh xé nhỏ thành từng chữ đơn.
+    const pairs=new Set(['短|头发','黑|衣服','年轻|人','高|铁','行|李','服|务台','服|务员','图|书馆','火|车站','公|共汽车','打|电话','做|作业','照|相机','电|脑']);
+    const merged=[];
+    for(let i=0;i<out.length;i++){
+      const a=out[i],b=out[i+1];
+      if(b&&pairs.has(a+'|'+b)){merged.push(a+b);i++;}
+      else merged.push(a);
+    }
+    return merged;
   };
   function renderItem(){
     cleanupRecording();
@@ -987,7 +996,7 @@ function startTemplatePractice(kind, sourceWords){
     if(kind==='cloze'){const sentence=w.ex||'';const at=sentence.indexOf(w.hanzi);const masked=at>=0?sentence.slice(0,at)+'＿＿＿'+sentence.slice(at+w.hanzi.length):sentence;prompt=`<div class="muted">Điền từ mục tiêu vào câu</div><h2>${esc(masked)}</h2><p class="muted">Nghĩa từ: ${esc(w.vi)}</p><input id="template-answer" class="ansbox" placeholder="Nhập từ còn thiếu">`;extra='hanzi';}
     if(kind==='translate-zhvi'){prompt=`<div class="muted">Dịch câu tiếng Trung sau sang tiếng Việt</div><h3 style="font-size:1.25rem;line-height:1.7">${esc(w.ex||w.hanzi)}</h3><textarea id="template-answer" class="ansbox" rows="3" placeholder="Nhập bản dịch tiếng Việt"></textarea>`;extra='self-translate-zhvi';answerLabel='Xem bản dịch tham khảo';}
     if(kind==='translate-vizh'){prompt=`<div class="muted">Dịch câu tiếng Việt sau sang tiếng Trung</div><h3 style="font-size:1.15rem;line-height:1.7">${esc(w.exVi||w.vi)}</h3><textarea id="template-answer" class="ansbox" rows="3" placeholder="输入中文句子"></textarea>`;extra='self-translate-vizh';answerLabel='Xem câu mẫu';}
-    if(kind==='sentence-order'){const tokens=sentenceTokens(w.ex||w.hanzi);const scrambled=shuffle(tokens);prompt=`<div class="muted">Sắp xếp các cụm từ theo đúng trật tự để tạo thành câu</div><div id="order-pieces" class="xy-order-pieces" style="display:flex;flex-wrap:wrap;gap:7px">${scrambled.map((t,i)=>`<button type="button" class="btn btn-light order-piece" data-piece="${i}" data-value="${esc(t)}">${esc(t)}</button>`).join('')}</div><div style="margin-top:12px"><b>Câu của bạn</b><div id="order-answer" class="ansbox" style="min-height:48px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div><button type="button" class="linklike" id="order-reset">Làm lại</button></div>`;extra='sentence-order';answerLabel='Kiểm tra thứ tự';}
+    if(kind==='sentence-order'){const tokens=sentenceTokens(w.ex||w.hanzi);const scrambled=shuffle(tokens);prompt=`<div class="muted">Sắp xếp các cụm từ theo đúng trật tự để tạo thành câu hoàn chỉnh</div><button type="button" class="linklike" id="order-hint">💡 Gợi ý nghĩa tiếng Việt</button><div id="order-hint-text" class="muted" hidden style="margin:8px 0;padding:10px 12px;background:#eef8ff;border-radius:12px">${esc(w.exVi||w.vi||'Chưa có gợi ý nghĩa.')}</div><div id="order-pieces" class="xy-order-pieces" style="display:flex;flex-wrap:wrap;gap:7px">${scrambled.map((t,i)=>`<button type="button" class="btn btn-light order-piece" data-piece="${i}" data-value="${esc(t)}">${esc(t)}</button>`).join('')}</div><div style="margin-top:12px"><b>Câu của bạn</b><div id="order-answer" class="ansbox" style="min-height:48px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div><button type="button" class="linklike" id="order-reset">Làm lại</button></div>`;extra='sentence-order';answerLabel='Kiểm tra thứ tự';}
     if(kind==='compose'){prompt=`<div class="muted">Hãy tự viết một câu tiếng Trung mới có sử dụng từ này</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><p>${esc(w.pinyin)} · ${esc(w.vi)}</p><textarea id="template-answer" class="ansbox" rows="3" placeholder="Viết câu của bạn..."></textarea><p class="muted">Gemini sẽ đánh giá cách dùng từ, ngữ pháp và độ tự nhiên của câu.</p>`;extra='compose';answerLabel='Xem câu mẫu tham khảo';}
     if(kind==='read-aloud'){prompt=`<div class="muted">Nghe mẫu, sau đó ghi âm giọng đọc của bạn</div><div style="font-size:1.6rem;font-weight:700;margin:14px 0">${esc(w.ex||w.hanzi)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${audioBtns('ex')}<button type="button" class="btn btn-light" id="read-record">🔴 Bắt đầu ghi âm</button><button type="button" class="btn btn-light" id="read-stop" disabled>⏹ Dừng</button><button type="button" class="btn btn-light" id="read-play" disabled>▶ Nghe bản ghi</button></div><div id="read-status" class="muted" style="margin-top:10px">Cần cho phép trình duyệt sử dụng micro. Bản ghi chỉ phát lại trong lượt luyện này, không tải lên máy chủ.</div><p class="muted">Sau khi dừng ghi âm, Gemini sẽ nhận diện lời đọc và đối chiếu với câu mẫu. Ký tự chưa khớp sẽ được đánh dấu để bạn luyện lại.</p>`;extra='read-aloud';answerLabel='Hoàn thành lượt đọc';}
     shell(`<div class="card practice-card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" class="practice-feedback" aria-live="polite"></div></div><div class="practice-action-dock xy-dock">${['dictation','read-aloud'].includes(kind)?'<button type="button" class="btn btn-light" id="template-replay">🔊 Nghe lại</button>':''}<button class="btn xy-check-btn" id="template-check">${answerLabel}</button></div>`);
@@ -1009,9 +1018,10 @@ function startTemplatePractice(kind, sourceWords){
     $('#template-exit').onclick=()=>{document.removeEventListener('keydown',templateEnter);cleanupRecording();setStudyMode(false);pagePractice();};
     let orderSelected=[];
     if(kind==='sentence-order'){
-      const paint=()=>{$('#order-answer').innerHTML=orderSelected.map((t,i)=>`<button type="button" class="btn sm" data-remove="${i}">${esc(t)} ×</button>`).join('');root.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{orderSelected.splice(+b.dataset.remove,1);paint();});};
+      const paint=()=>{$('#order-answer').innerHTML=orderSelected.map((t,i)=>`<button type="button" class="btn sm" data-remove="${i}">${esc(t)} ×</button>`).join('');root.querySelectorAll('.order-piece').forEach(b=>{const used=orderSelected.filter(t=>t===b.dataset.value).length;const all=[...root.querySelectorAll('.order-piece')].filter(x=>x.dataset.value===b.dataset.value);const usedBefore=all.slice(0,all.indexOf(b)).filter(x=>x.dataset.used==='1').length;b.dataset.used=usedBefore<used?'1':'0';b.classList.toggle('used',b.dataset.used==='1');b.disabled=b.dataset.used==='1';});root.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{orderSelected.splice(+b.dataset.remove,1);paint();});};
       root.querySelectorAll('.order-piece').forEach(b=>b.onclick=()=>{if(b.disabled)return;b.disabled=true;orderSelected.push(b.dataset.value);paint();});
-      $('#order-reset').onclick=()=>{orderSelected=[];root.querySelectorAll('.order-piece').forEach(b=>b.disabled=false);paint();};
+      $('#order-reset').onclick=()=>{orderSelected=[];root.querySelectorAll('.order-piece').forEach(b=>{b.disabled=false;b.dataset.used='0';b.classList.remove('used');});paint();};
+      const hint=$('#order-hint'),hintText=$('#order-hint-text');if(hint&&hintText)hint.onclick=()=>{hintText.hidden=!hintText.hidden;hint.textContent=hintText.hidden?'💡 Gợi ý nghĩa tiếng Việt':'Ẩn gợi ý';};
     }
     root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');});
     $('#template-check').onclick=async()=>{
@@ -1028,17 +1038,17 @@ function startTemplatePractice(kind, sourceWords){
         const val=$('#template-answer')?.value||'';
         if(!val.trim())return toast('Bạn hãy nhập câu trả lời trước nhé');
         checked=true;let ok=false,fb='';
-        if(extra==='dictation'){const expected=w.ex||w.hanzi;ok=normHan(val)===normHan(expected);fb=ok?'✅ Chính xác!':`❌ Câu đúng: ${expected}`;}
+        if(extra==='dictation'){const expected=w.ex||w.hanzi;ok=normHan(val)===normHan(expected);fb=`${ok?'✅ Chính xác!':'❌ Chưa chính xác.'}<br><b>Câu đúng:</b> ${esc(expected)}<br><b>Nghĩa tiếng Việt:</b> ${esc(w.exVi||w.vi||'Chưa có bản dịch nghĩa cho câu này.')}`;}
         else if(extra==='pinyin'){ok=normPinyin(val)===normPinyin(w.pinyin);fb=ok?'✅ Chính xác!':`❌ Pinyin: ${w.pinyin}`;}
         else if(extra==='hanzi'){ok=normHan(val)===normHan(w.hanzi);fb=ok?'✅ Chính xác!':`❌ Đáp án: ${w.hanzi}`;}
         else if(extra==='self-translate-zhvi'||extra==='self-translate-vizh'){
-          const task=extra==='self-translate-zhvi'?'zhvi':'vizh';
+          const task=extra==='self-translate-zhvi'?'zhvi':'vzh';
           const source=task==='zhvi'?(w.ex||w.hanzi):(w.exVi||w.vi);
-          const button=$('#template-check');button.disabled=true;button.textContent='Gemini đang chấm…';
+          const button=$('#template-check');button.disabled=true;button.textContent='Đang chấm…';
           try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Gemini chấm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}<br><small>Gợi ý: ${esc(data.suggestion||'')}</small>`;const sc=Number(data.score)||0;ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         else if(extra==='compose'){
-          const button=$('#template-check');button.disabled=true;button.textContent='Gemini đang chấm…';
+          const button=$('#template-check');button.disabled=true;button.textContent='Đang chấm…';
           try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Gemini chấm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         if(['dictation','pinyin','hanzi'].includes(extra)&&ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else if(['dictation','pinyin','hanzi'].includes(extra))streak=0;
@@ -1158,7 +1168,7 @@ function startGame(game,scope,lid,opts){
   function typeCard(item,kind){const w=item.w;
     const prompt = kind==='pinyin'
       ? `<div class="hz">${esc(w.hanzi)}</div><p class="muted">Gõ pinyin (có hoặc không dấu đều được)</p>`
-      : `<div style="font-size:1.4rem;font-weight:800">${esc(w.vi)}</div><p class="muted">${esc(w.pinyin)} — gõ chữ Hán 汉字</p>`;
+      : `<div style="font-size:1.4rem;font-weight:800">${esc(w.vi)}</div><p class="muted">Gõ chữ Hán 汉字</p>`;
     frame(`<div class="center" style="padding:10px 0 4px">${prompt}</div>
       <input id="in" class="ansbox" autocomplete="off" autocapitalize="off" placeholder="${kind==='pinyin'?'vd: fuxi':'gõ 汉字'}" style="margin-top:12px">
       <div id="fb" class="practice-feedback" style="margin-top:12px" aria-live="polite"></div>`);
@@ -1169,7 +1179,7 @@ function startGame(game,scope,lid,opts){
       const ok = kind==='pinyin' ? normPinyin(val)===normPinyin(w.pinyin) : normHan(val)===normHan(w.hanzi);
       celebrate(item,ok);
       inp.disabled=true;$('#ck').disabled=false;
-      $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>`;
+      $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b>${kind==='pinyin'?' · '+esc(w.pinyin):''} · ${esc(w.vi)}</div>`;
       $('#ck').textContent='Tiếp theo →';$('#ck').classList.remove('good','coral');$('#ck').classList.add('is-next');$('#ck').onclick=()=>grade(item, ok?2:0);
     }
   }

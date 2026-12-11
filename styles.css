@@ -720,3 +720,10 @@ body.xy-study-mode .xmain>.card{flex:0 0 auto}
   border-top:2px solid #ff91c2;border-right:2px solid #ff91c2;
   transform:rotate(45deg) !important;
 }
+
+/* 2026-12-12: luyện sắp xếp câu rõ ràng hơn */
+#app .xy-order-pieces .order-piece{font-size:1.28rem !important;font-weight:800;min-height:48px;padding:10px 16px;letter-spacing:.02em}
+#app .xy-order-pieces .order-piece.used,#app .xy-order-pieces .order-piece:disabled{opacity:.22 !important;filter:grayscale(.75);cursor:default;box-shadow:none}
+#app #order-answer .btn{font-size:1.16rem;min-height:44px;padding:8px 14px}
+#app #order-hint{display:inline-flex;margin:6px 0 10px;font-weight:700}
+#app #dictation-slots{max-width:100%;overflow-wrap:anywhere}
