@@ -284,7 +284,7 @@ function pageLesson(id){
   const lesNo=LESSONS.indexOf(lesson)+1;
   if(!DASH) dashInit();
   // tiến độ bài: số từ của bài đã "học" (có card) & đã thuộc
-  const lw=lesson.words; const lLearned=lw.filter(w=>CARDS[w.id]).length; const lMastered=lw.filter(w=>masteryOf(w.id)>=5).length;
+  const lw=lesson.words; const lLearned=lw.filter(w=>CARDS[w.id]&&(CARDS[w.id].seen||0)>0).length; const lMastered=lw.filter(w=>masteryOf(w.id)>=5).length; const lUnseen=Math.max(0,lw.length-lLearned);
   const lessonTabs=LESSONS.map(l=>`<button class="xls ${l.id===lesson.id?'on':''}" data-les="${l.id}">Bài ${LESSONS.indexOf(l)+1}</button>`).join('');
 
   const main=`
@@ -325,7 +325,7 @@ function pageLesson(id){
       <h4><span class="pi">📈</span> Tiến độ học Bài ${lesNo} <a id="les-pct">${Math.round(lMastered/Math.max(1,lw.length)*100)}%</a></h4>
       <div class="xpbar"><i style="width:${Math.round(lLearned/Math.max(1,lw.length)*100)}%"></i></div>
       <div class="xchk done"><span class="b">✓</span><span class="zh">间隔复习</span> – Ôn tập từ cũ <span class="val">Đang ôn</span></div>
-      <div class="xchk"><span class="b"></span><span class="zh">今日新词</span> – Từ mới <span class="val">${lLearned}/${lw.length}</span></div>
+      <div class="xchk"><span class="b"></span><span class="zh">今日新词</span> – Từ mới <span class="val">Đã xem ${lLearned}/${lw.length} · Chưa xem ${lUnseen}</span></div>
       <div class="xchk"><span class="b"></span><span class="zh">SBT 练习</span> – Bài tập <span class="val">0/3</span></div>
       <div class="xchk"><span class="b"></span><span class="zh">自由练习</span> – Tự chọn <span class="val">--</span></div>
     </div>
@@ -768,63 +768,107 @@ function pageReview(){
     startGame(c.dataset.g,scope,lid);
   });
 }
-function reviewPickGame(scope,lid){ // vào thẳng từ nút bài ở trang chính
-  startGame('flash',scope,lid);
+function reviewPickGame(scope,lid){ // Học từ mới: giữ đúng thứ tự xuất hiện trong giáo trình
+  startGame('flash',scope,lid,{preserveOrder:true,mode:'new-vocabulary'});
 }
 
-function buildQueue(scope,lid){
+function buildQueue(scope,lid,rangeTo,opts){
   let words=[];
   if(scope==='due') words=dueList();
   else if(scope==='lesson'){ const l=LESSONS.find(x=>x.id===lid); words=l?l.words.map(w=>WORDMAP[w.id]):[]; }
+  else if(scope==='range'){ const a=LESSONS.findIndex(x=>x.id===lid); const b=LESSONS.findIndex(x=>x.id===rangeTo); if(a<0||b<0)return []; words=LESSONS.slice(Math.min(a,b),Math.max(a,b)+1).flatMap(l=>l.words.map(w=>WORDMAP[w.id])); }
   else if(scope==='weak'){ words=ALLWORDS.filter(w=>{const c=CARDS[w.id]; return c&&isWeakCard(c);}); }
   else words=ALLWORDS.slice();
-  // xáo trộn
-  for(let i=words.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[words[i],words[j]]=[words[j],words[i]];}
+  // Ôn tập có thể xáo trộn; học từ mới giữ nguyên thứ tự trong vocab.js.
+  if(!(opts&&opts.preserveOrder)){
+    for(let i=words.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[words[i],words[j]]=[words[j],words[i]];}
+  }
   return words.map(w=>({w, card: CARDS[w.id]||{wid:w.id,lessonId:w.lessonId,reps:0,ease:2.3,interval:0,due:'',correct:0,wrong:0,seen:0,mastery:0}}));
 }
 const GAME_NAMES={flash:'Thẻ lật',listen:'Nghe → gõ chữ',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',mean:'Chọn nghĩa'};
 
 /* ================= TRUNG TÂM LUYỆN TẬP (练习中心 — mục 7) ================= */
-let PRAC={scope:'lesson', lid:null};
+let PRAC={scope:'lesson', lid:null, from:null, to:null};
+function lessonNumber(id){ const m=String(id||'').match(/^L(\d+)$/); return m?Number(m[1]):0; }
 function pagePractice(){
   const lessons=LESSONS;
   if(!PRAC.lid) PRAC.lid=STATE.lesson||(lessons[0]&&lessons[0].id)||null;
-  const scopes=[{k:'lesson',t:'Bài hiện tại'},{k:'weak',t:'Từ hay sai'},{k:'all',t:'Toàn bộ khóa'}];
-  const lessonOpts=lessons.map(l=>`<option value="${l.id}" ${l.id===PRAC.lid?'selected':''}>${esc(l.title)}</option>`).join('');
+  const currentIndex=Math.max(0,lessons.findIndex(l=>l.id===PRAC.lid));
+  const maxLesson=lessons[currentIndex]||lessons[0];
+  if(!PRAC.from) PRAC.from=lessons[0]?.id||null;
+  if(!PRAC.to) PRAC.to=maxLesson?.id||null;
+  const learnedLessons=lessons.slice(0,currentIndex+1);
+  const options=learnedLessons.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join('');
+  const scopes=[
+    {k:'lesson',t:'Bài hiện tại'},
+    {k:'recent',t:'3 bài gần nhất'},
+    {k:'range',t:'Chọn khoảng bài'},
+    {k:'weak',t:'Nội dung thường sai'},
+    {k:'all',t:'Tất cả bài đã học'}
+  ];
   const groups=[
     {t:'A · Nhận diện từ', games:[
-      {g:'mean', ic:'🎯', t:'Chọn nghĩa', d:'Nhìn Hán, chọn nghĩa đúng'},
-      {g:'flash',ic:'📇', t:'Thẻ lật',   d:'Nhìn Hán, nghe âm → nhớ nghĩa'}]},
+      {g:'mean',ic:'🎯',t:'Chọn nghĩa',d:'Nhìn chữ Hán, chọn nghĩa phù hợp'},
+      {g:'flash',ic:'📇',t:'Thẻ lật',d:'Nhìn chữ Hán, nghe âm và nhớ nghĩa'}]},
     {t:'B · Luyện nghe', games:[
-      {g:'listen',ic:'🎧', t:'Nghe → gõ chữ', d:'Nghe âm, ẩn Hán → gõ 汉字'}]},
+      {g:'listen',ic:'🎧',t:'Nghe → gõ chữ',d:'Nghe âm thanh và nhập chữ Hán'}]},
     {t:'C · Luyện viết', games:[
-      {g:'hanzi', ic:'✍️', t:'Gõ chữ Hán', d:'Nhìn nghĩa → gõ 汉字'},
-      {g:'pinyin',ic:'🔤', t:'Gõ pinyin',  d:'Nhìn Hán → gõ pinyin'}]},
+      {g:'hanzi',ic:'✍️',t:'Gõ chữ Hán',d:'Nhìn nghĩa và nhập chữ Hán'},
+      {g:'pinyin',ic:'🔤',t:'Gõ pinyin',d:'Nhìn chữ Hán và nhập pinyin'}]}
   ];
   shell(`<div class="card">
     <div class="spread"><h2 style="margin:0">🎲 练习中心 · Trung tâm luyện tập</h2></div>
-    <p class="muted" style="margin:6px 0 0">Khu luyện tập <b>tự chọn</b> — không thay thế quy trình bắt buộc (ôn từ cũ → học từ mới → SBT) và <b>không ảnh hưởng lịch ôn chính</b>.</p>
-    <div style="margin:16px 0 6px;font-weight:700">Phạm vi luyện</div>
-    <div class="seg" id="prac-scope">${scopes.map(s=>`<button data-s="${s.k}" class="${PRAC.scope===s.k?'on':''}">${s.t}</button>`).join('')}</div>
-    <div id="prac-lesson" ${PRAC.scope==='lesson'?'':'hidden'} style="margin-top:10px">
-      <select id="prac-lid" class="ansbox" style="width:100%">${lessonOpts}</select>
+    <p class="muted" style="margin:6px 0 0">Luyện tập tự chọn theo phạm vi bài đã học. Kết quả luyện thêm không thay đổi lịch ôn ngắt quãng chính.</p>
+    <div style="margin:16px 0 6px;font-weight:700">1. Chọn phạm vi kiến thức</div>
+    <div class="seg" id="prac-scope">${scopes.map(x=>`<button data-s="${x.k}" class="${PRAC.scope===x.k?'on':''}">${x.t}</button>`).join('')}</div>
+    <div id="prac-range" style="margin-top:12px" ${PRAC.scope==='range'?'':'hidden'}>
+      <div class="grid cols2">
+        <div><label for="prac-from">Từ bài</label><select id="prac-from" class="ansbox" style="width:100%">${options}</select></div>
+        <div><label for="prac-to">Đến bài</label><select id="prac-to" class="ansbox" style="width:100%">${options}</select></div>
+      </div>
+      <p class="muted" style="font-size:.82rem;margin:7px 0 0">Chỉ hiển thị những bài đã học đến thời điểm hiện tại. Ví dụ: chọn Bài 1 đến Bài 5 để luyện nội dung của 5 bài này.</p>
     </div>
-    ${groups.map(gr=>`<div style="margin-top:18px"><div style="font-weight:700;color:#1b6fb3;margin-bottom:8px">${gr.t}</div>
-      <div class="grid cols2">${gr.games.map(x=>`<div class="gamecard" data-g="${x.g}"><div class="gi">${x.ic}</div><b>${x.t}</b><small>${x.d}</small></div>`).join('')}</div></div>`).join('')}
-    <p class="muted" style="margin-top:18px;font-size:.84rem">Các dạng nghe chép (听写), dịch (翻译), ghi âm (跟读)… sẽ bổ sung ở giai đoạn sau.</p>
+    <div id="prac-scope-note" class="muted" style="margin-top:10px;font-size:.85rem">${practiceScopeDescription(PRAC.scope,PRAC.lid,PRAC.from,PRAC.to)}</div>
+    ${groups.map(gr=>`<div style="margin-top:18px"><div style="font-weight:700;color:#1b6fb3;margin-bottom:8px">${gr.t}</div><div class="grid cols2">${gr.games.map(x=>`<div class="gamecard" data-g="${x.g}"><div class="gi">${x.ic}</div><b>${x.t}</b><small>${x.d}</small></div>`).join('')}</div></div>`).join('')}
+    <div class="card" style="margin-top:16px;background:#f5f9ff;border:1px solid #dceafa">
+      <b>Kho bài tập mở rộng</b><p class="muted" style="margin:5px 0 0;font-size:.85rem">Các dạng nghe chép chính tả, dịch câu, điền từ, đặt câu và luyện đọc sẽ được bổ sung theo từng bài. Câu hỏi mới cần gắn với từ vựng, kỹ năng và mức độ để tránh lặp lại máy móc.</p>
+    </div>
   </div>`);
-  root.querySelectorAll('#prac-scope [data-s]').forEach(b=>b.onclick=()=>{ PRAC.scope=b.dataset.s; pagePractice(); });
-  const sel=document.getElementById('prac-lid'); if(sel)sel.onchange=()=>{ PRAC.lid=sel.value; };
+  const fromEl=document.getElementById('prac-from'),toEl=document.getElementById('prac-to');
+  if(fromEl)fromEl.value=PRAC.from;
+  if(toEl)toEl.value=PRAC.to;
+  root.querySelectorAll('#prac-scope [data-s]').forEach(b=>b.onclick=()=>{PRAC.scope=b.dataset.s;pagePractice();});
+  if(fromEl)fromEl.onchange=()=>{PRAC.from=fromEl.value; if(lessonNumber(PRAC.from)>lessonNumber(PRAC.to))PRAC.to=PRAC.from; pagePractice();};
+  if(toEl)toEl.onchange=()=>{PRAC.to=toEl.value; if(lessonNumber(PRAC.to)<lessonNumber(PRAC.from))PRAC.from=PRAC.to; pagePractice();};
   root.querySelectorAll('.gamecard[data-g]').forEach(c=>c.onclick=()=>{
-    startGame(c.dataset.g, PRAC.scope, PRAC.lid, {noSchedule:true, mode:'practice'});
+    const cfg=practiceQueueScope();
+    if(!cfg) return toast('Phạm vi bài học không hợp lệ');
+    startGame(c.dataset.g,cfg.scope,cfg.from||cfg.lid,{noSchedule:true,mode:'practice',rangeTo:cfg.to});
   });
+}
+function practiceScopeDescription(scope,lid,from,to){
+  if(scope==='lesson')return 'Đang chọn: bài hiện tại.';
+  if(scope==='recent')return 'Đang chọn: tối đa 3 bài gần nhất đã học.';
+  if(scope==='range')return `Đang chọn: ${from||'—'} đến ${to||'—'}.`;
+  if(scope==='weak')return 'Đang chọn: các từ đã có lịch sử trả lời sai.';
+  return 'Đang chọn: toàn bộ bài đã học.';
+}
+function practiceQueueScope(){
+  const idx=Math.max(0,LESSONS.findIndex(l=>l.id===PRAC.lid));
+  const learned=LESSONS.slice(0,idx+1);
+  if(PRAC.scope==='lesson')return {scope:'lesson',lid:PRAC.lid};
+  if(PRAC.scope==='weak')return {scope:'weak',lid:null};
+  if(PRAC.scope==='all')return {scope:'range',from:learned[0]?.id,to:learned[learned.length-1]?.id};
+  if(PRAC.scope==='recent')return {scope:'range',from:learned[Math.max(0,learned.length-3)].id,to:learned[learned.length-1].id};
+  if(PRAC.scope==='range')return {scope:'range',from:PRAC.from,to:PRAC.to};
+  return null;
 }
 
 function startGame(game,scope,lid,opts){
-  const queue=buildQueue(scope,lid);
+  const queue=scope==='range' ? buildQueue('range',lid,opts&&opts.rangeTo,opts) : buildQueue(scope,lid,null,opts);
   if(!queue.length) return toast('Không có từ trong phạm vi này');
   const noSchedule=!!(opts&&opts.noSchedule);
-  const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:scope),noSchedule,mode:(opts&&opts.mode)||'review'};
+  const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:(scope==='range'?`${lid}-${opts&&opts.rangeTo}`:scope)),noSchedule,mode:(opts&&opts.mode)||'review'};
   let i=0, tStart=0;
   function frame(inner){
     shell(`<div class="card">
@@ -918,7 +962,9 @@ function startGame(game,scope,lid,opts){
     }
   }
   function meanCard(item){const w=item.w;
-    const others=ALLWORDS.filter(x=>x.id!==w.id).sort(()=>Math.random()-0.5).slice(0,3).map(x=>x.vi);
+    // Phương án nhiễu chỉ lấy từ các từ trong chính phạm vi lượt học, tránh lộ từ ở bài chưa học.
+    const pool=queue.map(q=>q.w).filter(x=>x.id!==w.id);
+    const others=pool.sort(()=>Math.random()-0.5).slice(0,3).map(x=>x.vi);
     const opts=[w.vi,...others].sort(()=>Math.random()-0.5);
     frame(`<div class="center" style="padding:8px 0"><div class="hz">${esc(w.hanzi)}</div><p class="muted">${esc(w.pinyin)} — chọn nghĩa đúng</p></div>
       <div id="opts">${opts.map(o=>`<button class="opt" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`);
@@ -934,8 +980,8 @@ function startGame(game,scope,lid,opts){
     if(early && !session.reviewed){ pageReview(); return; }
     const acc=session.reviewed?Math.round(session.correct/session.reviewed*100):0;
     shell(`<div class="card center"><div class="big">${acc>=80?'🎉':'💪'}</div><h2>${early?'Tạm dừng':'Hoàn thành'}!</h2>
-      <p class="muted">${GAME_NAMES[game]}</p>
-      <div class="grid cols3" style="margin-top:14px"><div class="stat"><b>${session.reviewed}</b><span>TỪ</span></div><div class="stat"><b>${acc}%</b><span>ĐÚNG</span></div><div class="stat"><b>${fmtDur(session.dur)}</b><span>THỜI GIAN</span></div></div>
+      <p class="muted">${GAME_NAMES[game]}${session.mode==='new-vocabulary'?' · Học từ mới theo thứ tự giáo trình':''}</p>
+      <div class="grid cols3" style="margin-top:14px"><div class="stat"><b>${session.reviewed}</b><span>TỪ ĐÃ XỬ LÝ</span></div><div class="stat"><b>${session.correct}</b><span>NHỚ / ĐÚNG</span></div><div class="stat"><b>${session.wrong}</b><span>CẦN ÔN LẠI</span></div></div>
       <button class="btn block" id="again" style="margin-top:16px">🎮 Ôn tiếp</button>
       <button class="btn block ghost" id="home" style="margin-top:10px">🏠 Về trang chính</button></div>`);
     $('#again').onclick=()=>pageReview();
