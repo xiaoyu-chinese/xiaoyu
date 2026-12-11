@@ -689,3 +689,26 @@ body.xy-study-mode .xmain>.card{flex:0 0 auto}
  .xy-praise-card img{width:94px;height:108px}
  .xy-praise-bubble{font-size:.9rem;padding:8px 11px}
 }
+
+/* ===== XiaoYu practice usability refinements ===== */
+#app .practice-card{min-height:calc(100dvh - 150px);max-height:calc(100dvh - 150px);overflow-y:auto;overscroll-behavior:contain;padding-bottom:88px}
+#app .practice-action-dock.xy-dock{left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);justify-content:center;gap:10px;padding:8px 12px}
+#app .practice-action-dock.xy-dock .btn{flex:0 0 auto;min-width:130px;width:auto}
+#app .practice-action-dock.xy-dock .btn-light{min-width:112px}
+.xy-praise-card{flex-direction:row}
+.xy-praise-card img{width:64px;height:64px;object-fit:contain;border-radius:0;background:transparent;border:0;box-shadow:none}
+.xy-praise-card b{text-align:right}
+#app .order-pieces{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:flex-start;margin:16px 0}
+#app .order-piece{width:auto;min-width:0;flex:0 0 auto;border:1px solid #9bcff3;border-radius:999px;padding:8px 14px;background:#f4fbff;color:#0878bd;font-weight:800;box-shadow:0 3px 9px #d9efff}
+#app .order-piece:disabled{opacity:.32;transform:scale(.96)}
+#app .order-answer{min-height:56px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px}
+#app .cloze-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}
+#app .cloze-options .template-option{min-height:54px}
+#app .cloze-sentence{font-size:clamp(1.25rem,2.2vw,1.8rem);line-height:1.8}
+#app .shadow-line{font-size:1.55rem;line-height:2.1;margin:8px 0;letter-spacing:.06em}
+#app .shadow-ok{color:#14845f}
+#app .shadow-bad{color:#d73554;background:#ffe8ee;border-radius:5px;padding:2px 3px}
+#app .dictation-audio{display:flex;align-items:center;justify-content:center;gap:10px;font-size:1.2rem;margin:14px 0}
+@media(max-width:760px){#app .practice-card{min-height:calc(100dvh - 132px);max-height:calc(100dvh - 132px)}#app .practice-action-dock.xy-dock{left:50%;right:auto;bottom:calc(8px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 16px)}#app .practice-action-dock.xy-dock .btn{min-width:0;padding:9px 14px}#app .cloze-options{grid-template-columns:1fr 1fr}}
+
+.xy-praise-bubble:after{left:auto;right:18px}
