@@ -114,7 +114,7 @@ function playCorrectChime(){
 }
 function showXiaoYuPraise(streak){
   const old=document.getElementById('xy-praise-pop');if(old)old.remove();
-  const title=streak>=5?'QUÁ XUẤT SẮC!':streak>=3?'LIÊN HOÀN +'+streak:streak>=2?'LIÊN HOÀN!':'CHÍNH XÁC!';
+  const title=streak>=5?'QUÁ XUẤT SẮC!':streak>=2?'LIÊN HOÀN +'+(streak-1):'CHÍNH XÁC!';
   const sub=streak>=5?'Bạn đang làm rất tuyệt!':streak>=3?'Giữ vững phong độ nhé!':'XiaoYu tự hào về bạn!';
   const pop=document.createElement('div');pop.id='xy-praise-pop';pop.className='xy-praise-pop';
   pop.innerHTML=`<div class="xy-praise-card"><img src="avatar.png" alt="Linh vật XiaoYu"><div><b>${title}</b><small>${sub}</small></div><span class="xy-praise-spark">✨</span></div>`;
@@ -966,10 +966,10 @@ function startTemplatePractice(kind, sourceWords){
     if(kind==='compose'){prompt=`<div class="muted">Hãy tự viết một câu tiếng Trung mới có sử dụng từ này</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><p>${esc(w.pinyin)} · ${esc(w.vi)}</p><textarea id="template-answer" class="ansbox" rows="3" placeholder="Viết câu của bạn..."></textarea><p class="muted">Bài này cần giáo viên hoặc người học đối chiếu ngữ cảnh; hệ thống không tự động đánh giá đúng/sai.</p>`;extra='compose';answerLabel='Xem câu mẫu tham khảo';}
     if(kind==='read-aloud'){prompt=`<div class="muted">Nghe mẫu, sau đó ghi âm giọng đọc của bạn</div><div style="font-size:1.6rem;font-weight:700;margin:14px 0">${esc(w.ex||w.hanzi)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${audioBtns('ex')}<button type="button" class="btn btn-light" id="read-record">🔴 Bắt đầu ghi âm</button><button type="button" class="btn btn-light" id="read-stop" disabled>⏹ Dừng</button><button type="button" class="btn btn-light" id="read-play" disabled>▶ Nghe bản ghi</button></div><div id="read-status" class="muted" style="margin-top:10px">Cần cho phép trình duyệt sử dụng micro. Bản ghi chỉ phát lại trong lượt luyện này, không tải lên máy chủ.</div><p class="muted">Sau khi nghe lại, tự đánh giá: đã đọc đủ câu, đúng thanh điệu và rõ âm chưa?</p><div class="grid cols2"><button type="button" class="btn btn-light read-rating" data-rating="again">Cần luyện thêm</button><button type="button" class="btn btn-light read-rating" data-rating="ok">Đã đọc tương đối rõ</button></div>`;extra='read-aloud';answerLabel='Hoàn thành lượt đọc';}
     shell(`<div class="card practice-card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" class="practice-feedback" aria-live="polite"></div></div><div class="practice-action-dock"><button class="btn block" id="template-check">${answerLabel}</button></div>`);
-    if(kind==='dictation'){wireAudio(root,w);setTimeout(()=>playWord(w,false),300);}
+    if(kind==='dictation'){wireAudio(root,w);playWord(w,false);}
     if(kind==='read-aloud'){
       wireAudio(root,w);
-      setTimeout(()=>playEx(w,false),350);
+      playEx(w,false);
       const rec=$('#read-record'),stop=$('#read-stop'),play=$('#read-play'),status=$('#read-status');
       rec.onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error('Trình duyệt chưa hỗ trợ ghi âm. Hãy dùng Chrome hoặc Edge mới.');stream=await navigator.mediaDevices.getUserMedia({audio:true});recordedChunks=[];mediaRecorder=new MediaRecorder(stream);mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size)recordedChunks.push(e.data);};mediaRecorder.onstop=()=>{const blob=new Blob(recordedChunks,{type:mediaRecorder.mimeType||'audio/webm'});recordingUrl=URL.createObjectURL(blob);play.disabled=false;status.textContent='Đã ghi âm. Bạn có thể nghe lại và tự đánh giá.';stream?.getTracks().forEach(t=>t.stop());};mediaRecorder.start();rec.disabled=true;stop.disabled=false;status.textContent='Đang ghi âm…';}catch(e){status.textContent='Không thể ghi âm: '+(e.message||'Bạn hãy kiểm tra quyền micro và dùng HTTPS.');}};
       stop.onclick=()=>{if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();rec.disabled=false;stop.disabled=true;}};
@@ -1021,6 +1021,12 @@ function startGame(game,scope,lid,opts){
   const noSchedule=!!(opts&&opts.noSchedule);
   const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:(scope==='range'?`${lid}-${opts&&opts.rangeTo}`:scope)),noSchedule,mode:(opts&&opts.mode)||'review'};
   let i=0, tStart=0, streak=0;
+  function celebrate(item, isCorrect){
+    if(item && item._celebrated) return;
+    if(item) item._celebrated=true;
+    if(isCorrect){ streak++; playCorrectChime(); showXiaoYuPraise(streak); }
+    else { streak=0; }
+  }
   function frame(inner){
     shell(`<div class="card">
       <div class="spread"><span class="pill">${GAME_NAMES[game]} · ${i+1}/${queue.length}</span><button class="linklike" id="x">Thoát</button></div>
@@ -1030,7 +1036,9 @@ function startGame(game,scope,lid,opts){
   }
   async function grade(item,g){
     const ms=Date.now()-tStart;
-    if(g===2){streak++;playCorrectChime();showXiaoYuPraise(streak);}else if(g===0)streak=0;
+    if(!item._celebrated) celebrate(item,g===2);
+    const nextItem=queue[i+1];
+    if(nextItem && nextItem.w && !nextItem._autoPlayed){ nextItem._autoPlayed=true; playWord(nextItem.w,false); }
     if(noSchedule){
       // Luyện tập thêm: KHÔNG tạo/đổi lịch ôn ngắt quãng. Chỉ cập nhật đúng/sai nếu thẻ đã tồn tại.
       const c=CARDS[item.w.id];
@@ -1047,6 +1055,7 @@ function startGame(game,scope,lid,opts){
   function step(){
     if(i>=queue.length) return finish(false);
     const item=queue[i], w=item.w; tStart=Date.now();
+    if(!item._autoPlayed){ item._autoPlayed=true; playWord(w,false); }
     if(game==='flash') return flashCard(item);
     if(game==='listen') return listenCard(item);
     if(game==='pinyin') return typeCard(item,'pinyin');
@@ -1065,7 +1074,6 @@ function startGame(game,scope,lid,opts){
           <button class="btn bad" data-g="0">Quên</button><button class="btn warn" data-g="1">Mơ hồ</button><button class="btn good" data-g="2">Nhớ</button></div>
       </div>`);
     wireAudio(root, w);
-    setTimeout(()=>playWord(w,false),260);
     $('#fc').onclick=(e)=>{ if(e.target.closest('[data-au]'))return; const h=$('#hint');if(h)h.remove();$('#ans').hidden=false; };
     root.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>grade(item,+b.dataset.g));
   }
@@ -1079,13 +1087,13 @@ function startGame(game,scope,lid,opts){
       <div id="fb" class="practice-feedback" style="margin-top:12px" aria-live="polite"></div>`);
     const dock=document.createElement('div');dock.className='practice-action-dock';dock.innerHTML='<button class="btn block" id="ck">Kiểm tra</button>';root.appendChild(dock);
     wireAudio(root, w);
-    setTimeout(()=>playWord(w,false), 250);
     const inp=$('#in'); inp.focus();
     inp.addEventListener('keydown',e=>{if(e.key==='Enter')check();});
     $('#ck').onclick=check;
     function check(){
       const val=inp.value.trim(); if(!val)return;
       const ok=normHan(val)===normHan(w.hanzi);
+      celebrate(item,ok);
       inp.disabled=true;$('#ck').disabled=false;
       $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>
         <div class="muted" style="margin-top:6px">${esc(w.ex||'')} ${w.ex?audioBtns('ex'):''}<br>${esc(w.exVi||'')}</div>`;
@@ -1102,12 +1110,12 @@ function startGame(game,scope,lid,opts){
       <div id="fb" class="practice-feedback" style="margin-top:12px" aria-live="polite"></div>`);
     const dock=document.createElement('div');dock.className='practice-action-dock';dock.innerHTML='<button class="btn block" id="ck">Kiểm tra</button>';root.appendChild(dock);
     const inp=$('#in'); inp.focus();
-    setTimeout(()=>playWord(w,false),280);
     inp.addEventListener('keydown',e=>{if(e.key==='Enter')check();});
     $('#ck').onclick=check;
     function check(){
       const val=inp.value.trim(); if(!val)return;
       const ok = kind==='pinyin' ? normPinyin(val)===normPinyin(w.pinyin) : normHan(val)===normHan(w.hanzi);
+      celebrate(item,ok);
       inp.disabled=true;$('#ck').disabled=false;
       $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>`;
       $('#ck').textContent='Tiếp theo →';$('#ck').classList.add(ok?'good':'coral');$('#ck').onclick=()=>grade(item, ok?2:0);
@@ -1122,6 +1130,8 @@ function startGame(game,scope,lid,opts){
       <div id="opts">${opts.map(o=>`<button class="opt" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`);
     root.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
       const ok=b.dataset.v===w.vi;
+      celebrate(item,ok);
+      const nextItem=queue[i+1]; if(nextItem && nextItem.w && !nextItem._autoPlayed){nextItem._autoPlayed=true;playWord(nextItem.w,false);}
       root.querySelectorAll('.opt').forEach(x=>{x.disabled=true; if(x.dataset.v===w.vi)x.classList.add('ok'); else if(x===b)x.classList.add('no');});
       setTimeout(()=>grade(item, ok?2:0), ok?650:1300);
     });
