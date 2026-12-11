@@ -652,24 +652,34 @@ const SBT_EXPLAIN = {
   1: {
     L: {
       1:{script:'女：我不知道护照在哪儿。你帮我找找。\n男：你别着急，我看看是不是在书包里。',
+         scriptVi:'Nữ: Tớ không biết hộ chiếu để đâu, giúp tớ tìm với.\nNam: Đừng sốt ruột, để tớ xem có trong cặp sách không.',
          why:'Hội thoại nói về việc tìm HỘ CHIẾU (护照) không biết để đâu, nhờ xem trong cặp sách → chọn tranh liên quan đến hộ chiếu. Đáp án: A.'},
       2:{script:'男：这是你的行李箱吗？\n女：是的。我出去旅游的时候都带着它。',
+         scriptVi:'Nam: Đây là vali của cậu à?\nNữ: Ừ. Mỗi lần đi du lịch tớ đều mang nó theo.',
          why:'Nói về chiếc VALI (行李箱) luôn mang theo khi đi du lịch → chọn tranh cái vali. Đáp án: C.'},
       3:{script:'女：那是我们新来的老师吗？看上去很年轻。\n男：是。这个新来的老师30多岁，但是看起来像大学生。',
+         scriptVi:'Nữ: Đó là thầy/cô giáo mới của mình à? Trông trẻ thật.\nNam: Ừ. Thầy/cô mới này hơn 30 tuổi rồi, nhưng trông như sinh viên.',
          why:'Nói về GIÁO VIÊN MỚI trông rất trẻ, như sinh viên → chọn tranh người giáo viên trẻ. Đáp án: B.'},
       4:{script:'男：哪个是你的箱子？我帮你拿。\n女：那个画着花的红箱子就是。你看，在最下面。\n问：男的要帮女的做什么？',
+         scriptVi:'Nam: Cái nào là vali của cậu? Để tớ lấy giúp.\nNữ: Cái vali đỏ vẽ hoa kia kìa. Cậu xem, ở dưới cùng ấy.\nHỏi: Người nam định giúp người nữ làm gì?',
          why:'Nam nói 「我帮你拿」= giúp LẤY vali. Vali đã nhìn thấy ("在最下面") nên không phải tìm (B 找) hay mua (A 买). Đáp án: C 拿箱子 (lấy vali).'},
       5:{script:'女：你站在中间吧，你最高。\n男：还是女孩儿站在中间吧，男孩儿站旁边。\n问：男的觉得应该让谁站在中间？',
+         scriptVi:'Nữ: Cậu đứng giữa đi, cậu cao nhất.\nNam: Thôi để bé gái đứng giữa, bé trai đứng bên cạnh.\nHỏi: Người nam cho rằng nên để ai đứng giữa?',
          why:'Nữ bảo nam đứng giữa vì cao nhất, nhưng theo Ý NAM thì 「还是女孩儿站在中间吧」→ để BÉ GÁI đứng giữa. Bẫy là C 最高的人 (chính là nam, nhưng nam từ chối). Đáp án: B 女孩儿.'},
       6:{script:'女：飞机早就到了，他为什么还没出来？\n男：可能还在等行李吧。\n女：那个拿着大包的男人是不是他？\n男：好像就是他。\n问：说话人在做什么？',
+         scriptVi:'Nữ: Máy bay hạ cánh lâu rồi, sao anh ấy vẫn chưa ra?\nNam: Chắc còn đang đợi hành lý.\nNữ: Người đàn ông cầm túi to kia có phải anh ấy không?\nNam: Hình như đúng là anh ấy.\nHỏi: Những người nói đang làm gì?',
          why:'Hai người ở sân bay chờ một người ra ("飞机早就到了", "是不是他") → họ đang ĐÓN NGƯỜI. C 等行李 là việc của người được đón, không phải người nói. Đáp án: A 接人.'},
       7:{script:'女：我的好朋友下个星期从国外回来，我想去机场接他。\n问：说话人下周为什么要去机场？',
+         scriptVi:'Nữ: Tuần sau bạn thân của tớ từ nước ngoài về, tớ muốn ra sân bay đón cậu ấy.\nHỏi: Tuần sau người nói ra sân bay để làm gì?',
          why:'「我想去机场接我的好朋友」= đi ĐÓN BẠN. Bẫy: 国外 chỉ là nơi bạn trở về, không phải người nói ra nước ngoài (B). Đáp án: C 接朋友.'},
       8:{script:'男：虽然只出去住两天，但妻子自己就带了两个箱子的东西，丈夫还要再找一个行李箱带他的衣服。\n问：他们一共要带几个行李箱？',
+         scriptVi:'Nam: Tuy chỉ đi có hai ngày, nhưng một mình vợ đã mang hai vali đồ, chồng còn phải tìm thêm một vali nữa để đựng quần áo của mình.\nHỏi: Tổng cộng họ phải mang mấy cái vali?',
          why:'Vợ mang 2 vali + chồng thêm 1 vali = 3. Đáp án: C 三个.'},
       9:{script:'【Đoạn chung câu 9–10】\n今天下午我在学校门口接新来的王老师。我看过他的照片，看起来30多岁，身高有一米七，有点瘦。我在学校门口等了十多分钟，一直没看到他。这个时候，站在我旁边的女人对我说："她就是我要接的人"。她看起来比照片上年轻很多，头发也比照片上长，我以为她是一个学生呢。\n问9：说话人在学校门口做什么？',
+         scriptVi:'【Đoạn chung câu 9–10】\nChiều nay tôi ra cổng trường đón cô Vương, giáo viên mới. Tôi đã xem ảnh của cô ấy, trông hơn 30 tuổi, cao khoảng 1m7, hơi gầy. Tôi đợi ở cổng trường hơn mười phút mà vẫn chưa thấy cô ấy. Lúc này, người phụ nữ đứng cạnh tôi nói với tôi: "Cô ấy chính là người tôi cần đón". Trông cô ấy trẻ hơn trong ảnh nhiều, tóc cũng dài hơn trong ảnh, tôi cứ tưởng cô ấy là sinh viên.\nHỏi 9: Người nói đang làm gì ở cổng trường?',
          why:'「我在学校门口接新来的王老师」→ người nói đang ĐÓN GIÁO VIÊN MỚI. Đáp án: C 接新老师.'},
       10:{script:'【Đoạn chung câu 9–10】\n今天下午我在学校门口接新来的王老师。我看过他的照片，看起来30多岁，身高有一米七，有点瘦。我在学校门口等了十多分钟，一直没看到他。这个时候，站在我旁边的女人对我说："她就是我要接的人"。她看起来比照片上年轻很多，头发也比照片上长，我以为她是一个学生呢。\n问10：新来的老师看起来怎么样？',
+          scriptVi:'【Đoạn chung câu 9–10】\nChiều nay tôi ra cổng trường đón cô Vương, giáo viên mới. Tôi đã xem ảnh của cô ấy, trông hơn 30 tuổi, cao khoảng 1m7, hơi gầy. Tôi đợi ở cổng trường hơn mười phút mà vẫn chưa thấy cô ấy. Lúc này, người phụ nữ đứng cạnh tôi nói với tôi: "Cô ấy chính là người tôi cần đón". Trông cô ấy trẻ hơn trong ảnh nhiều, tóc cũng dài hơn trong ảnh, tôi cứ tưởng cô ấy là sinh viên.\nHỏi 10: Cô giáo mới trông thế nào?',
           why:'Cô giáo thật 「比照片上年轻很多，头发也比照片上长」→ TRẺ HƠN trong ảnh (B). C sai vì tóc DÀI hơn chứ không ngắn hơn; A (gầy hơn) không được nhắc tới. Đáp án: B 比照片上年轻.'}
     },
     R: {
@@ -688,7 +698,257 @@ const SBT_EXPLAIN = {
       23:{why:'「一个头发很长的年轻女孩儿…穿着黑色的上衣、红色的裤子」→ cô gái mặc QUẦN ĐỎ. Đáp án: B 女孩儿穿着红裤子.'},
       24:{why:'「我右边是一个个子很高的男孩儿…手里拿着一个大包」→ cậu bên phải CẦM TÚI TO. Đáp án: C 拿着一个大包.'}
     }
-  }
+  },
+  2: {
+    L: {
+      1:{script:'女：你经常自己做饭吗？\n男：不是。我什么都不会做，只会做方便面。',
+         scriptVi:'Nữ: Cậu có hay tự nấu ăn không?\nNam: Không. Tớ chẳng biết nấu gì, chỉ biết nấu mì ăn liền.',
+         why:'Nam nói chỉ biết nấu 方便面 (mì ăn liền), không biết nấu gì → chọn tranh liên quan mì ăn liền. Đáp án: A.'},
+      2:{script:'男：服务员，请帮我拿一双筷子和一个碗。\n女：好，我马上去，请等一会儿。',
+         scriptVi:'Nam: Phục vụ ơi, lấy giúp tôi một đôi đũa và một cái bát.\nNữ: Vâng, tôi đi ngay, đợi một lát ạ.',
+         why:'Khách xin 一双筷子和一个碗 (một đôi đũa + một cái bát) → chọn tranh đũa và bát. Đáp án: C.'},
+      3:{script:'女：已经半个多小时了，外卖怎么还没送到？\n男：现在是晚饭时间，点外卖的人多，所以送得慢。',
+         scriptVi:'Nữ: Hơn nửa tiếng rồi, sao đồ ăn đặt ngoài vẫn chưa giao đến?\nNam: Giờ là giờ ăn tối, nhiều người đặt nên giao chậm.',
+         why:'Nói về 外卖 (đồ ăn giao tận nơi) chưa tới, phải chờ → chọn tranh đợi đồ ăn giao. Đáp án: B.'},
+      4:{script:'男：您做的菜很好吃，我最喜欢吃这个鸡肉。\n女：这也是我儿子最爱吃的菜。你什么时候想吃，就来我家。\n问：下面哪个是对的？',
+         scriptVi:'Nam: Món cô nấu ngon lắm, cháu thích nhất món thịt gà này.\nNữ: Đây cũng là món con trai cô thích nhất. Khi nào muốn ăn thì cứ đến nhà cô.\nHỏi: Câu nào dưới đây đúng?',
+         why:'Nam nói 「最喜欢吃这个鸡肉」= thích nhất món thịt gà → B. (A "không biết nấu", C "mời đến nhà" không khớp lời thoại.) Đáp án: B 男的喜欢吃鸡肉.'},
+      5:{script:'女：这个饭馆离你家不近，人还很多。你们为什么来这里吃饭？\n男：这个饭馆的菜又好吃又便宜，所以我们每个月都来。\n问：男的为什么来这个饭馆吃饭？',
+         scriptVi:'Nữ: Quán này không gần nhà cậu, lại đông người. Sao các cậu đến đây ăn?\nNam: Món ở quán này vừa ngon vừa rẻ, nên tháng nào bọn tớ cũng đến.\nHỏi: Vì sao người nam đến quán này ăn?',
+         why:'Nam nói 「又好吃又便宜」= vừa ngon vừa rẻ → C. (A "gần nhà" sai vì "不近"; B "ít người" sai vì "人还很多".) Đáp án: C 菜好吃还便宜.'},
+      6:{script:'男：家里没什么吃的，我点外卖吧。\n女：已经九点多了，还有饭馆可以送外卖吗？\n男：什么时间都有外卖。你想吃什么？\n女：你想吃什么就点什么吧，我今天不太饿。\n问：女的为什么让男的点菜？',
+         scriptVi:'Nam: Nhà chẳng có gì ăn, để anh đặt đồ ngoài.\nNữ: Hơn 9 giờ rồi, còn quán nào giao đồ không?\nNam: Giờ nào cũng có. Em muốn ăn gì?\nNữ: Anh thích ăn gì thì gọi đi, hôm nay em không đói lắm.\nHỏi: Vì sao người nữ bảo người nam gọi món?',
+         why:'Nữ nói 「我今天不太饿」= hôm nay không đói lắm, nên để nam tự chọn → A. Đáp án: A 她不太饿.'},
+      7:{script:'说话人：那个饭馆晚上5点到9点不能送外卖。咱们明天中午再点吧。\n问：那个饭馆什么时候不送外卖？',
+         scriptVi:'Người nói: Quán đó buổi tối từ 5 giờ đến 9 giờ không giao đồ ăn ngoài. Để mai buổi trưa mình đặt.\nHỏi: Quán đó không giao đồ ăn vào lúc nào?',
+         why:'「晚上5点到9点不能送外卖」= buổi tối (5–9h tối) không giao → C 晚上. Đáp án: C.'},
+      8:{script:'说话人：饭馆的服务员很热情。我们吃完饭，他还送给我们一些水果。\n问：说话人觉得服务员怎么样？',
+         scriptVi:'Người nói: Phục vụ của quán rất nhiệt tình. Ăn xong, anh ấy còn tặng bọn tôi ít trái cây.\nHỏi: Người nói thấy phục vụ thế nào?',
+         why:'「服务员很热情」+ còn tặng trái cây → B 很热情 (rất nhiệt tình). Đáp án: B.'},
+      9:{script:'【Đoạn chung câu 9–10】\n说话人：今天下了课，我觉得又饿又渴，所以找了一个离学校不远的饭馆吃晚饭。第一次去那个饭馆吃饭，我什么都想尝一尝，所以点了一碗鸡肉面条、五个包子、一杯绿茶和一杯奶茶。服务员很热情，我点完菜，马上给我拿来了两个碗和两双筷子。他问我："您的朋友还没到吗？"\n问9：说话人为什么点很多菜？',
+         scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Hôm nay tan học, tôi vừa đói vừa khát nên tìm một quán ăn gần trường để ăn tối. Lần đầu đến quán đó, cái gì tôi cũng muốn nếm thử, nên gọi một bát mì gà, năm cái bánh bao, một ly trà xanh và một ly trà sữa. Phục vụ rất nhiệt tình, tôi gọi xong, anh ấy liền mang ra hai cái bát và hai đôi đũa. Anh ấy hỏi tôi: "Bạn của anh/chị chưa đến à?"\nHỏi 9: Vì sao người nói gọi nhiều món?',
+         why:'「第一次去…什么都想尝一尝」= lần đầu đến, cái gì cũng muốn thử → C. Đáp án: C 什么都想尝尝.'},
+      10:{script:'【Đoạn chung câu 9–10】\n说话人：今天下了课，我觉得又饿又渴，所以找了一个离学校不远的饭馆吃晚饭。第一次去那个饭馆吃饭，我什么都想尝一尝，所以点了一碗鸡肉面条、五个包子、一杯绿茶和一杯奶茶。服务员很热情，我点完菜，马上给我拿来了两个碗和两双筷子。他问我："您的朋友还没到吗？"\n问10：服务员拿来了什么？',
+          scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Hôm nay tan học, tôi vừa đói vừa khát nên tìm một quán ăn gần trường để ăn tối. Lần đầu đến quán đó, cái gì tôi cũng muốn nếm thử, nên gọi một bát mì gà, năm cái bánh bao, một ly trà xanh và một ly trà sữa. Phục vụ rất nhiệt tình, tôi gọi xong, anh ấy liền mang ra hai cái bát và hai đôi đũa. Anh ấy hỏi tôi: "Bạn của anh/chị chưa đến à?"\nHỏi 10: Phục vụ đã mang ra thứ gì?',
+          why:'「拿来了两个碗和两双筷子」→ A 两双筷子 (hai đôi đũa). (B bánh bao, C mì là món người nói GỌI, không phải thứ phục vụ mang ra thêm.) Đáp án: A.'}
+    },
+    R: {
+      11:{why:'Hỏi "dùng gì để ăn bánh?" → đáp 「我家只有筷子，用筷子吃吧」(nhà chỉ có đũa, ăn bằng đũa). Đáp án: F.'},
+      12:{why:'Hỏi "món ngon nhất từng ăn" → đáp 「我妈妈做的鸡肉面，谁吃了都说好吃」(mì gà mẹ nấu, ai ăn cũng khen). Đáp án: D.'},
+      13:{why:'Hỏi "sao đồ ăn chưa giao tới" → đáp 「别着急，现在是午饭时间，所以有点儿慢」(đừng vội, giờ ăn trưa nên chậm). Đáp án: A.'},
+      14:{why:'Hỏi "dạy tôi nấu món Trung được không" → đáp 「没问题，我什么都会做」(được, cái gì tôi cũng biết làm). Đáp án: C.'},
+      15:{why:'Hỏi "có thực đơn tiếng Anh không" → đáp 「没有，但是每个菜都有一张照片」(không có, nhưng mỗi món có ảnh). Đáp án: B.'},
+      16:{why:'「蛋糕卖完了，您可以（尝）一下面包」= mời NẾM THỬ bánh mì. Đáp án: B 尝.'},
+      17:{why:'「没（记）住她的名字」= không NHỚ được tên. Đáp án: C 记.'},
+      18:{why:'「用筷子吃面条儿很（简单）」= rất ĐƠN GIẢN. Đáp án: F 简单.'},
+      19:{why:'「我们（好久）没一起吃饭了」= LÂU RỒI chưa ăn cùng nhau. Đáp án: A 好久.'},
+      20:{why:'「我（马上）去给你做晚饭」= NGAY đi nấu bữa tối. Đáp án: D 马上.'},
+      21:{why:'Đoạn: 「我明天中午想去尝一尝」→ muốn đi vào TRƯA MAI. Đáp án: C 明天中午.'},
+      22:{why:'Đoạn: 「李老师…要教我用筷子，我太高兴了」→ vui vì thầy dạy dùng đũa. Đáp án: C 老师教他用筷子.'},
+      23:{why:'Đoạn: 「小王不知道选什么」→ Tiểu Vương không biết chọn gì. Đáp án: B 不知道选什么.'},
+      24:{why:'Phục vụ nói 「谁吃了都说好吃」→ vì nhiều người khen ngon. Đáp án: B 很多人都说好吃.'}
+    }
+  },
+  3: {
+    L: {
+      1:{script:'女：冰箱门怎么打开了？\n男：不好意思。我拿完饮料就忘关了。',
+         scriptVi:'Nữ: Sao cửa tủ lạnh lại mở thế này?\nNam: Xin lỗi. Tớ lấy nước xong quên đóng lại.',
+         why:'Nói về 冰箱门 (cửa tủ lạnh) bị mở quên đóng → chọn tranh cái tủ lạnh. Đáp án: B.'},
+      2:{script:'男：房间里挺热的。咱们打开空调吧。\n女：好。我来开空调，你关上门吧。',
+         scriptVi:'Nam: Trong phòng nóng quá. Mình bật điều hòa đi.\nNữ: Được. Tớ bật điều hòa, cậu đóng cửa lại nhé.',
+         why:'Nói về 开空调 (bật điều hòa) vì phòng nóng → chọn tranh điều hòa. Đáp án: A.'},
+      3:{script:'女：这些书太多了，你能帮我一下吗？\n男：没问题，我帮你搬一些。',
+         scriptVi:'Nữ: Mấy quyển sách này nhiều quá, cậu giúp tớ một tay được không?\nNam: Được chứ, để tớ khiêng giúp một ít.',
+         why:'Nói về bê/khiêng 书 (sách) quá nhiều → chọn tranh khiêng sách. Đáp án: C.'},
+      4:{script:'男：你知道银行几点关门吗？我要去办信用卡。\n女：不用去银行，用手机就能办。\n问：男的要做什么？',
+         scriptVi:'Nam: Cậu biết ngân hàng mấy giờ đóng cửa không? Tớ muốn đi làm thẻ tín dụng.\nNữ: Không cần ra ngân hàng, dùng điện thoại là làm được.\nHỏi: Người nam muốn làm gì?',
+         why:'Nam nói 「我要去办信用卡」= muốn làm thẻ tín dụng → C. (A "đóng cửa" chỉ là giờ ngân hàng; B "mua điện thoại" không có.) Đáp án: C 办信用卡.'},
+      5:{script:'女：家里的洗衣机坏了吗？不能洗衣服了。\n男：对，上个星期就不能用了。咱们明天去买一个新的吧。\n问：关于洗衣机可以知道什么？',
+         scriptVi:'Nữ: Máy giặt ở nhà hỏng rồi à? Không giặt được đồ nữa.\nNam: Ừ, tuần trước đã không dùng được rồi. Mai mình đi mua cái mới đi.\nHỏi: Về cái máy giặt, biết được điều gì?',
+         why:'「坏了…上个星期就不能用了」= máy giặt đã HỎNG → A 坏了. (B "vẫn dùng được", C "mới mua" đều sai.) Đáp án: A.'},
+      6:{script:'男：昨天看到两个房子，你喜欢哪个？\n女：我喜欢那个带花园的。\n男：我也很喜欢。但是房子里面还有人住着，要下个月才能搬家。\n女：没关系，咱们可以再等一个月。\n问：关于他们喜欢的房子，可以知道什么？',
+         scriptVi:'Nam: Hôm qua xem hai căn nhà, em thích căn nào?\nNữ: Em thích căn có vườn.\nNam: Anh cũng thích. Nhưng trong nhà vẫn còn người ở, tháng sau mới dọn vào được.\nNữ: Không sao, mình đợi thêm một tháng.\nHỏi: Về căn nhà họ thích, biết được điều gì?',
+         why:'Nữ nói 「我喜欢那个带花园的」= căn CÓ VƯỜN → A. (B "hiện không ai ở" sai vì "还有人住着"; C "dọn vào ngay" sai vì "下个月才能搬".) Đáp án: A 带个花园.'},
+      7:{script:'说话人：孩子马上就要上初中了。咱们家离学校挺远的。咱们搬到离学校近一点的小区吧。\n问：说话人为什么想搬家？',
+         scriptVi:'Người nói: Con sắp lên cấp 2 rồi. Nhà mình lại khá xa trường. Mình chuyển đến khu dân cư gần trường hơn đi.\nHỏi: Vì sao người nói muốn chuyển nhà?',
+         why:'「咱们家离学校挺远的」= nhà xa trường → A. (B "con lên cấp 3" sai, là 初中 cấp 2; C "quá gần TTTM" không có.) Đáp án: A 家离学校远.'},
+      8:{script:'说话人：我下周搬家。这几天在准备搬家的东西，累坏了。明天我要休息一下，什么都不做了。\n问：说话人明天要做什么？',
+         scriptVi:'Người nói: Tuần sau tôi chuyển nhà. Mấy hôm nay chuẩn bị đồ đạc, mệt muốn chết. Mai tôi muốn nghỉ ngơi một chút, không làm gì cả.\nHỏi: Mai người nói định làm gì?',
+         why:'「明天我要休息一下」= mai muốn NGHỈ NGƠI → B. (A chuyển nhà là tuần sau; C chuẩn bị đồ là "这几天".) Đáp án: B 休息.'},
+      9:{script:'【Đoạn chung câu 9–10】\n说话人：我没有银行卡，不能在手机上买东西，挺不方便的。听说中国银行的服务不错，我想去办银行卡。到了银行，他们告诉我可以办一张信用卡，每个月还一次钱更方便。现在我每个月都用手机买很多东西。花钱的时候是挺方便的，但是花的钱太多了。所以我想下个月还是不用信用卡了。\n问9：说话人为什么要办银行卡？',
+         scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Tôi không có thẻ ngân hàng, không mua đồ trên điện thoại được, khá bất tiện. Nghe nói dịch vụ của Ngân hàng Trung Quốc tốt, tôi muốn đi làm thẻ. Đến ngân hàng, họ bảo có thể làm một thẻ tín dụng, mỗi tháng trả tiền một lần tiện hơn. Giờ tháng nào tôi cũng dùng điện thoại mua rất nhiều đồ. Lúc tiêu thì tiện thật, nhưng tiêu nhiều tiền quá. Nên tháng sau tôi định thôi không dùng thẻ tín dụng nữa.\nHỏi 9: Vì sao người nói muốn làm thẻ ngân hàng?',
+         why:'「我没有银行卡，不能在手机上买东西」→ muốn làm thẻ để mua đồ trên điện thoại. Đáp án: C 想在手机上买东西.'},
+      10:{script:'【Đoạn chung câu 9–10】\n说话人：我没有银行卡，不能在手机上买东西，挺不方便的。听说中国银行的服务不错，我想去办银行卡。到了银行，他们告诉我可以办一张信用卡，每个月还一次钱更方便。现在我每个月都用手机买很多东西。花钱的时候是挺方便的，但是花的钱太多了。所以我想下个月还是不用信用卡了。\n问10：说话人为什么不想用信用卡了？',
+          scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Tôi không có thẻ ngân hàng, không mua đồ trên điện thoại được, khá bất tiện. Nghe nói dịch vụ của Ngân hàng Trung Quốc tốt, tôi muốn đi làm thẻ. Đến ngân hàng, họ bảo có thể làm một thẻ tín dụng, mỗi tháng trả tiền một lần tiện hơn. Giờ tháng nào tôi cũng dùng điện thoại mua rất nhiều đồ. Lúc tiêu thì tiện thật, nhưng tiêu nhiều tiền quá. Nên tháng sau tôi định thôi không dùng thẻ tín dụng nữa.\nHỏi 10: Vì sao người nói không muốn dùng thẻ tín dụng nữa?',
+          why:'「花的钱太多了。所以…不用信用卡了」= tiêu quá nhiều tiền → A 花了很多钱. Đáp án: A.'}
+    },
+    R: {
+      11:{why:'Hỏi "công ty hết giấy trắng" → đáp 「好，我马上让小王去买」(để bảo người đi mua ngay). Đáp án: B.'},
+      12:{why:'Nói "mấy hôm nay ai cũng bận" → đáp 「周五到下周一不上班，可以休息休息」(cuối tuần nghỉ được). Đáp án: F.'},
+      13:{why:'"Tôi đi ngủ, tắt đèn giúp" → đáp 「那我去外面再看一会儿书」(vậy tôi ra ngoài đọc sách thêm). Đáp án: C.'},
+      14:{why:'Hỏi "chuyển đến khu này thấy thế nào" → đáp 「我很喜欢这里的环境」(tôi rất thích môi trường ở đây). Đáp án: A.'},
+      15:{why:'Hỏi "trông mệt, hôm qua ngủ muộn à" → đáp 「对，我看电视看到两点多才休息」(đúng, xem TV đến hơn 2h mới nghỉ). Đáp án: D.'},
+      16:{why:'「（听说）你护照丢了」= NGHE NÓI bạn mất hộ chiếu. Đáp án: C 听说.'},
+      17:{why:'「那边有一个（花园）」= có một VƯỜN HOA. Đáp án: D 花园.'},
+      18:{why:'「我（需要）换个近点儿的小区」= CẦN đổi sang khu gần hơn. Đáp án: A 需要.'},
+      19:{why:'「（卫生间）在哪儿」= NHÀ VỆ SINH ở đâu. Đáp án: F 卫生间.'},
+      20:{why:'「在（冰箱）里」= kem ở trong TỦ LẠNH. Đáp án: B 冰箱.'},
+      21:{why:'Đoạn: 「小区的环境挺好的」→ môi trường khu đó tốt. (C sai: vườn nằm BÊN TRONG 里面, không phải "bên cạnh".) Đáp án: B 环境不错.'},
+      22:{why:'Đoạn: 「明天去打扫一下吧」→ mai đi DỌN nhà mới. (A chuyển nhà là tuần sau; B lấy thùng là "再买".) Đáp án: C 打扫新家.'},
+      23:{why:'Đoạn: 「新家在十层」→ nhà mới ở TẦNG 10. Đáp án: C 十层.'},
+      24:{why:'Thuê công ty quá đắt, nên 「给朋友们打电话」→ sẽ nhờ bạn bè giúp. Đáp án: B 请朋友帮忙.'}
+    }
+  },
+  4: {
+    L: {
+      1:{script:'女：飞机要晚点两个小时才能起飞。\n男：那我们就再等一会儿。先找个饭馆吃晚饭吧。',
+         scriptVi:'Nữ: Máy bay bị trễ, hai tiếng nữa mới cất cánh được.\nNam: Vậy mình đợi thêm chút. Tìm quán ăn tối trước đã.',
+         why:'Máy bay trễ nên đi ăn tối ở sân bay chờ → chọn tranh phù hợp (ăn/chờ ở sân bay). Đáp án: C.'},
+      2:{script:'男：这家宾馆真不错。离海很近，房间也很漂亮。\n女：是啊。房间跟我想的一样漂亮，又大又干净。',
+         scriptVi:'Nam: Khách sạn này tốt thật. Gần biển, phòng cũng đẹp.\nNữ: Ừ. Phòng đẹp đúng như em nghĩ, vừa rộng vừa sạch.',
+         why:'Nói về 宾馆 (khách sạn) gần biển, phòng đẹp → chọn tranh khách sạn/phòng đẹp bên biển. Đáp án: B.'},
+      3:{script:'女：假期你去哪儿了？\n男：我跟朋友一起去草原了。我第一次骑马，还看到了很多牛和羊，特别有意思。',
+         scriptVi:'Nữ: Kỳ nghỉ cậu đi đâu?\nNam: Tớ cùng bạn đi thảo nguyên. Lần đầu cưỡi ngựa, còn thấy nhiều bò và cừu, thú vị lắm.',
+         why:'Nói về 草原 + 骑马 (thảo nguyên, cưỡi ngựa) → chọn tranh cưỡi ngựa trên thảo nguyên. Đáp án: A.'},
+      4:{script:'男：你假期去上海玩的怎么样？\n女：特别好。除了我以外，别的人都是第一次去上海。\n问：别的人都是第几次去上海？',
+         scriptVi:'Nam: Kỳ nghỉ cậu đi Thượng Hải chơi thế nào?\nNữ: Rất vui. Ngoài tớ ra, những người khác đều là lần đầu đến Thượng Hải.\nHỏi: Những người khác đi Thượng Hải lần thứ mấy?',
+         why:'「除了我以外，别的人都是第一次去」= ngoài người nói, mọi người khác đều lần đầu → A 第一次. Đáp án: A.'},
+      5:{script:'女：喂，飞机三点就应该起飞了，现在都四点了，你为什么还在机场？\n男：晚点了，五点一刻才能起飞。\n问：飞机什么时候能起飞？',
+         scriptVi:'Nữ: Alô, máy bay lẽ ra 3 giờ cất cánh, giờ 4 giờ rồi, sao anh vẫn ở sân bay?\nNam: Trễ chuyến rồi, 5 giờ 15 mới cất cánh được.\nHỏi: Khi nào máy bay cất cánh?',
+         why:'Nam nói 「五点一刻才能起飞」= 5 giờ 15 mới cất cánh → C. (A 3h, B 4h là giờ dự kiến/hiện tại.) Đáp án: C 五点一刻.'},
+      6:{script:'男：昨天晚上睡得怎么样？\n女：非常好。房间很大，地上特别干净，床也很舒服。\n男：那你对这家宾馆满意吗？\n女：很满意。下次我还想住在这里。\n问：女的觉得这家宾馆怎么样？',
+         scriptVi:'Nam: Tối qua ngủ thế nào?\nNữ: Rất ngon. Phòng rộng, sàn rất sạch, giường cũng êm.\nNam: Vậy em hài lòng với khách sạn này chứ?\nNữ: Rất hài lòng. Lần sau em vẫn muốn ở đây.\nHỏi: Người nữ thấy khách sạn này thế nào?',
+         why:'Nữ khen 「床也很舒服」+ rất hài lòng → A 床很舒服. (B "phòng không lớn" sai vì "房间很大"; C "không sạch" sai vì "特别干净".) Đáp án: A.'},
+      7:{script:'说话人：这个假期我想跟朋友一起去草原骑马看月亮。\n问：说话人假期要做什么？',
+         scriptVi:'Người nói: Kỳ nghỉ này tôi muốn cùng bạn đi thảo nguyên cưỡi ngựa, ngắm trăng.\nHỏi: Kỳ nghỉ người nói định làm gì?',
+         why:'「去草原骑马看月亮」→ trong các đáp án có 看月亮 (ngắm trăng) → C. Đáp án: C 看月亮.'},
+      8:{script:'说话人：我们的车路上坏了。到机场的时候，飞机已经起飞了。\n问：他们为什么没坐上飞机？',
+         scriptVi:'Người nói: Xe của chúng tôi hỏng giữa đường. Lúc đến sân bay thì máy bay đã cất cánh rồi.\nHỏi: Vì sao họ không lên được máy bay?',
+         why:'「车路上坏了…飞机已经起飞了」= xe hỏng nên đến trễ → A 车坏了. (C "máy bay trễ" sai, máy bay cất cánh đúng.) Đáp án: A.'},
+      9:{script:'【Đoạn chung câu 9–10】\n说话人：昨天小丽和朋友一起去海边玩了。天气特别好，风不大，海的颜色也很漂亮。小丽特别高兴，她是在草原上长大的，昨天第一次看见大海。回到宾馆，她想给妈妈看大海的照片，但是发现相机不见了。\n问9：小丽为什么特别高兴？',
+         scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Hôm qua Tiểu Lệ cùng bạn ra biển chơi. Thời tiết rất đẹp, gió nhẹ, màu nước biển cũng đẹp. Tiểu Lệ rất vui, cô ấy lớn lên ở thảo nguyên, hôm qua lần đầu tiên nhìn thấy biển. Về khách sạn, cô ấy muốn cho mẹ xem ảnh biển, nhưng phát hiện máy ảnh không còn nữa.\nHỏi 9: Vì sao Tiểu Lệ rất vui?',
+         why:'「她是在草原上长大的，昨天第一次看见大海」→ lần đầu thấy biển nên vui → B 看见大海了. Đáp án: B.'},
+      10:{script:'【Đoạn chung câu 9–10】\n说话人：昨天小丽和朋友一起去海边玩了。天气特别好，风不大，海的颜色也很漂亮。小丽特别高兴，她是在草原上长大的，昨天第一次看见大海。回到宾馆，她想给妈妈看大海的照片，但是发现相机不见了。\n问10：回到宾馆后，小丽发现什么了？',
+          scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Hôm qua Tiểu Lệ cùng bạn ra biển chơi. Thời tiết rất đẹp, gió nhẹ, màu nước biển cũng đẹp. Tiểu Lệ rất vui, cô ấy lớn lên ở thảo nguyên, hôm qua lần đầu tiên nhìn thấy biển. Về khách sạn, cô ấy muốn cho mẹ xem ảnh biển, nhưng phát hiện máy ảnh không còn nữa.\nHỏi 10: Về đến khách sạn, Tiểu Lệ phát hiện ra điều gì?',
+          why:'「回到宾馆…发现相机不见了」= máy ảnh bị mất → C 相机不见了. (A "máy ảnh hỏng" sai, là MẤT chứ không hỏng.) Đáp án: C.'}
+    },
+    R: {
+      11:{why:'Hỏi "máy ảnh của bạn ở đâu" → đáp 「我没带出来，一直在宾馆的房间里」(không mang ra, ở trong phòng khách sạn). Đáp án: F.'},
+      12:{why:'Hỏi "sao vẫn chưa ngủ" → đáp 「我还在选宾馆呢，你先休息吧」(đang chọn khách sạn, bạn nghỉ trước). Đáp án: A.'},
+      13:{why:'"Chào mừng đến Bắc Kinh, tôi là tài xế" → đáp 「您好，不好意思，让您久等了」(xin lỗi để anh/chị đợi lâu). Đáp án: B.'},
+      14:{why:'"Ở đây quá vui" → đáp 「我也特别喜欢这里，下次假期我还要来」(tôi cũng thích, lần sau còn đến). Đáp án: D.'},
+      15:{why:'"Ngoài cảm ơn ra tôi không biết nói gì" → đáp 「别着急，过几个月，你就什么都会了」(đừng lo, vài tháng là biết hết). Đáp án: C.'},
+      16:{why:'「（一直）没有时间去」= LUÔN không có thời gian đi. Đáp án: C 一直.'},
+      17:{why:'「妹妹跟我们不（一样）」= em gái không GIỐNG chúng tôi. Đáp án: B 一样.'},
+      18:{why:'「还有（别的）吗」= còn CÁI KHÁC không. Đáp án: A 别的.'},
+      19:{why:'「这次（一定）没问题」= lần này NHẤT ĐỊNH không sao. Đáp án: D 一定.'},
+      20:{why:'「那家宾馆很（特别）」= khách sạn rất ĐẶC BIỆT. Đáp án: F 特别.'},
+      21:{why:'Đoạn: 「在机场等了六个小时」→ đợi 6 tiếng ở sân bay. (B "bay 6 tiếng" sai, là ĐỢI 6 tiếng.) Đáp án: C 在机场等了六小时.'},
+      22:{why:'Đoạn: 「除了北京以外，还去了上海和西安」→ có đến Thượng Hải. Đáp án: A 去了上海.'},
+      23:{why:'Đoạn: 「我妻子希望房间和床都大一些」→ VỢ muốn phòng rộng. Đáp án: A 妻子.'},
+      24:{why:'Đoạn: con trai và con gái nói 「最重要的是宾馆的早饭要好吃」→ bữa sáng ngon. Đáp án: C 好吃的早饭.'}
+    }
+  },
+  5: {
+    L: {
+      1:{script:'女：你怎么看起来有点难过？\n男：我的相机坏了，不能拍照了。',
+         scriptVi:'Nữ: Sao trông cậu hơi buồn vậy?\nNam: Máy ảnh của tớ hỏng rồi, không chụp ảnh được nữa.',
+         why:'Nói về 相机坏了 (máy ảnh hỏng), buồn → chọn tranh máy ảnh hỏng/buồn. Đáp án: C.'},
+      2:{script:'男：你看外面终于出太阳了。\n女：是啊，好久没有大晴天了。咱们出去走吧。',
+         scriptVi:'Nam: Cậu xem, bên ngoài cuối cùng cũng có nắng rồi.\nNữ: Ừ, lâu rồi không có ngày nắng đẹp. Mình ra ngoài đi dạo đi.',
+         why:'Nói về 出太阳、大晴天 (có nắng, trời quang) → chọn tranh trời nắng đẹp. Đáp án: B.'},
+      3:{script:'女：天气冷了，我需要买一双鞋。\n男：前面就有一家鞋店，咱们进去看看吧。',
+         scriptVi:'Nữ: Trời lạnh rồi, tớ cần mua một đôi giày.\nNam: Phía trước có một cửa hàng giày đấy, mình vào xem thử đi.',
+         why:'Nói về 买鞋、鞋店 (mua giày, cửa hàng giày) → chọn tranh đôi giày/cửa hàng giày. Đáp án: A.'},
+      4:{script:'男：小李应该马上就到了。前面走过来一个人，你看看，是他吗？\n女：好像不是他，小李的个子没有这么高。\n问：他们最可能在做什么？',
+         scriptVi:'Nam: Tiểu Lý chắc sắp đến rồi. Phía trước có một người đi tới, cậu xem, có phải anh ấy không?\nNữ: Hình như không phải, Tiểu Lý không cao thế này.\nHỏi: Họ nhiều khả năng đang làm gì?',
+         why:'「小李应该马上就到…是他吗」= đang chờ/đón Tiểu Lý → A 等人 (đợi người). Đáp án: A.'},
+      5:{script:'女：你怎么才来？电影都结束了。\n男：不好意思，工作太多，我忘了时间了。走，我请你吃饭吧。\n问：他们现在要做什么？',
+         scriptVi:'Nữ: Sao giờ cậu mới đến? Phim chiếu xong rồi.\nNam: Xin lỗi, nhiều việc quá, tớ quên mất giờ. Đi, tớ mời cậu ăn cơm.\nHỏi: Bây giờ họ định làm gì?',
+         why:'Nam nói 「走，我请你吃饭吧」= đi ăn cơm → B 吃饭. (C xem phim sai vì "电影都结束了".) Đáp án: B.'},
+      6:{script:'男：你照的这些照片，张张都非常好看。\n女：这不是我照的，是我男朋友用我的相机照的。\n男：他的照相水平很高。星期六咱们公司出去玩儿，叫他一起去吧。\n女：好啊，他可以给大家多照几张漂亮的照片。\n问：他们为什么让女的男朋友照相？',
+         scriptVi:'Nam: Mấy tấm ảnh cậu chụp, tấm nào cũng đẹp.\nNữ: Không phải tớ chụp đâu, là bạn trai tớ dùng máy của tớ chụp đấy.\nNam: Trình chụp ảnh của anh ấy cao thật. Thứ Bảy công ty mình đi chơi, rủ anh ấy đi cùng đi.\nNữ: Được, anh ấy có thể chụp cho mọi người nhiều tấm đẹp.\nHỏi: Vì sao họ muốn bạn trai của cô ấy chụp ảnh?',
+         why:'Nam khen 「他的照相水平很高」= trình chụp ảnh cao → C 他照相水平很高. Đáp án: C.'},
+      7:{script:'说话人：你们都收到公司的邮件了吗？我的电脑坏了，现在不能看邮件。\n问：说话人为什么不能看邮件？',
+         scriptVi:'Người nói: Mọi người nhận được email của công ty chưa? Máy tính của tôi hỏng rồi, giờ không xem email được.\nHỏi: Vì sao người nói không xem được email?',
+         why:'「我的电脑坏了」= máy tính hỏng → A 电脑坏了. (B "chưa nhận email" sai; là hỏng máy nên không xem được.) Đáp án: A.'},
+      8:{script:'说话人：下午阴天，山上会很冷。你们去爬山的时候带上大衣吧，晚上早点回家。\n问：他们要做什么？',
+         scriptVi:'Người nói: Chiều trời âm u, trên núi sẽ rất lạnh. Khi đi leo núi nhớ mang áo khoác, tối về nhà sớm.\nHỏi: Họ định làm gì?',
+         why:'「你们去爬山的时候…」= họ sắp đi LEO NÚI → B 爬山. (C mua áo khoác sai, là MANG THEO áo khoác.) Đáp án: B.'},
+      9:{script:'【Đoạn chung câu 9–10】\n说话人：你看这张照片照得不太好。我在前面，后面走过来几个人，都不知道你照的是我还是他们。这张照片也不好，人太小了，你拍照的时候应该离我近一点。再看这张，我正在说话，你就照了，难看得很。下次拍照前，你跟我说一下，我准备好了，你再照。\n问9：关于这些照片可以知道什么？',
+         scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Cậu xem tấm này chụp không đẹp lắm. Tớ ở phía trước, phía sau lại có mấy người đi tới, chẳng biết cậu chụp tớ hay chụp họ. Tấm này cũng không ổn, người bé quá, lúc chụp cậu phải lại gần tớ hơn. Xem tấm này nữa, tớ đang nói chuyện cậu đã chụp rồi, xấu ơi là xấu. Lần sau trước khi chụp, cậu báo tớ một tiếng, tớ chuẩn bị xong rồi cậu hãy chụp.\nHỏi 9: Về những tấm ảnh này, biết được điều gì?',
+         why:'Cả đoạn chê ảnh ("照得不太好", "也不好", "难看得很") → người nói KHÔNG hài lòng → A 女的不满意. (B "tấm nào cũng đẹp" trái ngược.) Đáp án: A.'},
+      10:{script:'【Đoạn chung câu 9–10】\n说话人：你看这张照片照得不太好。我在前面，后面走过来几个人，都不知道你照的是我还是他们。这张照片也不好，人太小了，你拍照的时候应该离我近一点。再看这张，我正在说话，你就照了，难看得很。下次拍照前，你跟我说一下，我准备好了，你再照。\n问10：说话人希望下次照相的时候怎么做？',
+          scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Cậu xem tấm này chụp không đẹp lắm. Tớ ở phía trước, phía sau lại có mấy người đi tới, chẳng biết cậu chụp tớ hay chụp họ. Tấm này cũng không ổn, người bé quá, lúc chụp cậu phải lại gần tớ hơn. Xem tấm này nữa, tớ đang nói chuyện cậu đã chụp rồi, xấu ơi là xấu. Lần sau trước khi chụp, cậu báo tớ một tiếng, tớ chuẩn bị xong rồi cậu hãy chụp.\nHỏi 10: Người nói mong lần sau chụp ảnh thì làm thế nào?',
+          why:'「下次拍照前，你跟我说一下」= lần sau chụp hãy BÁO trước → C 先告诉自己一下. Đáp án: C.'}
+    },
+    R: {
+      11:{why:'Hỏi "hứng thú với môn thể thao nào" → đáp 「除了爬山以外，别的我都不喜欢」(ngoài leo núi, cái khác đều không thích). Đáp án: F.'},
+      12:{why:'"Đứng trước cây đi, tôi chụp cho" → đáp 「这里不好看，我们去那边吧」(chỗ này không đẹp, sang bên kia). Đáp án: C.'},
+      13:{why:'Hỏi "mượn điện thoại gọi được không" → đáp 「不好意思，我的没电了」(xin lỗi, máy tôi hết pin). Đáp án: A.'},
+      14:{why:'Hỏi "thi xong, kỳ nghỉ định làm gì" → đáp 「我要去旅游，你呢？」(tôi đi du lịch, còn bạn). Đáp án: B.'},
+      15:{why:'"Gọi mấy lần, trong phòng làm gì" → đáp 「我在听音乐，没听见」(đang nghe nhạc, không nghe thấy). Đáp án: D.'},
+      16:{why:'「你有没有（兴趣）一起去」= có HỨNG THÚ đi cùng không. Đáp án: B 兴趣.'},
+      17:{why:'「（锻炼）身体」= RÈN LUYỆN cơ thể. Đáp án: C 锻炼.'},
+      18:{why:'「帮我们（照相）」= giúp CHỤP ẢNH. Đáp án: D 照相.'},
+      19:{why:'「看起来有点儿（难过）」= trông hơi BUỒN. Đáp án: F 难过.'},
+      20:{why:'「你怎么（总是）吃外卖」= sao LÚC NÀO CŨNG ăn đồ ngoài. Đáp án: A 总是.'},
+      21:{why:'Đoạn: 「一看多少钱，就一件也不想买了」→ không mua vì QUÁ ĐẮT. Đáp án: B 太贵了.'},
+      22:{why:'Đoạn: 「对音乐非常感兴趣，明年读大学时要学音乐」→ thích âm nhạc. (B "đang học" sai, NĂM SAU mới học.) Đáp án: A 喜欢音乐.'},
+      23:{why:'Họ 爬山、拍照, còn việc xem ảnh trên máy tính là MẸ làm → họ KHÔNG dùng máy tính. Đáp án: C 玩电脑.'},
+      24:{why:'Đoạn: 「妈妈觉得我照的照片比姐姐的好看」→ mẹ thấy ảnh cậu ấy đẹp hơn. Đáp án: C 觉得他照的照片好.'}
+    }
+  },
+  6: {
+    L: {
+      1:{script:'女：别等电梯了，咱们走上去吧。\n男：还是坐电梯吧，走上去太累了。',
+         scriptVi:'Nữ: Đừng đợi thang máy nữa, mình đi bộ lên đi.\nNam: Thôi đi thang máy đi, đi bộ lên mệt lắm.',
+         why:'Nói về 电梯 (thang máy) — đi thang máy hay đi bộ lên → chọn tranh thang máy. Đáp án: A.'},
+      2:{script:'男：昨天放假，你去哪儿玩了？\n女：我没出去，在家看了几个电影。',
+         scriptVi:'Nam: Hôm qua nghỉ, cậu đi đâu chơi?\nNữ: Tớ không ra ngoài, ở nhà xem mấy bộ phim.',
+         why:'Nữ nói 「在家看了几个电影」= ở nhà xem phim → chọn tranh xem phim ở nhà. Đáp án: C.'},
+      3:{script:'女：桌子上的耳机是谁的？\n男：是小明的。常用的他已经带走了，这个不常用。',
+         scriptVi:'Nữ: Tai nghe trên bàn là của ai thế?\nNam: Của Tiểu Minh. Cái hay dùng cậu ấy mang đi rồi, cái này ít dùng.',
+         why:'Nói về 耳机 (tai nghe) trên bàn → chọn tranh cái tai nghe. Đáp án: B.'},
+      4:{script:'男：您好，我买一张到北京西站的地铁票。\n女：四块钱一张。给您票，刷一下就能进去了。\n问：男的正在做什么？',
+         scriptVi:'Nam: Chào chị, tôi mua một vé tàu điện ngầm đến ga Bắc Kinh Tây.\nNữ: 4 tệ một vé. Vé của anh đây, quẹt một cái là vào được.\nHỏi: Người nam đang làm gì?',
+         why:'「我买一张…地铁票」= đang MUA VÉ tàu điện → C 买票. (B soát vé là của người khác.) Đáp án: C.'},
+      5:{script:'女：现在已经很晚了，咱们该回家了。\n男：再玩一会儿吧，前面那个花园咱们还没去呢。\n问：女的要做什么？',
+         scriptVi:'Nữ: Giờ muộn rồi, mình nên về nhà thôi.\nNam: Chơi thêm chút nữa đi, vườn hoa phía trước mình chưa đến mà.\nHỏi: Người nữ muốn làm gì?',
+         why:'Nữ nói 「该回家了」= nên VỀ NHÀ → A 回家. (C chơi thêm là ý người nam.) Đáp án: A.'},
+      6:{script:'男：你们打算怎么去北京？坐高铁还是坐飞机？\n女：如果有便宜的飞机票，我们想坐飞机去，快一些。\n男：现在买机票有点晚了，你们应该一个月以前就买票。\n女：我看看。哦，你说得对，现在机票都2000多了。还是不买机票了。\n问：女的为什么不买机票了？',
+         scriptVi:'Nam: Các cậu định đi Bắc Kinh thế nào? Đi tàu cao tốc hay máy bay?\nNữ: Nếu có vé máy bay rẻ thì bọn tớ muốn đi máy bay cho nhanh.\nNam: Giờ mua vé hơi muộn rồi, lẽ ra phải mua trước một tháng.\nNữ: Để tớ xem. Ồ, cậu nói đúng, giờ vé máy bay hơn 2000 rồi. Thôi không mua vé máy bay nữa.\nHỏi: Vì sao người nữ không mua vé máy bay nữa?',
+         why:'「现在机票都2000多了。还是不买机票了」= vé máy bay quá đắt (hơn 2000) → A 飞机票太贵了. Đáp án: A.'},
+      7:{script:'说话人：中国银行离这儿很近。看见前面那个路口了吗？从那儿往西走100米，就会看见一个白色的大楼，那个楼就是。\n问：中国银行在哪儿？',
+         scriptVi:'Người nói: Ngân hàng Trung Quốc gần đây lắm. Thấy ngã tư phía trước không? Từ đó đi về phía tây 100 mét là thấy một tòa nhà màu trắng, tòa đó chính là ngân hàng.\nHỏi: Ngân hàng Trung Quốc ở đâu?',
+         why:'「从那个路口往西走100米」= từ ngã tư đi về PHÍA TÂY → C 路口的西边. Đáp án: C.'},
+      8:{script:'说话人：小羊是我最好的朋友。我们小时候就认识，后来还一起上小学、初中。他今年就要出国上学了，一想到要跟他分开，我就特别难过。\n问：关于小羊可以知道什么？',
+         scriptVi:'Người nói: Tiểu Dương là bạn thân nhất của tôi. Bọn tôi quen nhau từ nhỏ, sau này còn học chung tiểu học, cấp 2. Năm nay cậu ấy sắp ra nước ngoài học, cứ nghĩ đến chuyện phải xa cậu ấy là tôi lại rất buồn.\nHỏi: Về Tiểu Dương, biết được điều gì?',
+         why:'「他今年就要出国上学了」= sắp RA NƯỚC NGOÀI HỌC → B. (A "người nói" buồn, không phải Tiểu Dương; C quen từ NHỎ chứ không phải cấp 2.) Đáp án: B 要出国上学了.'},
+      9:{script:'【Đoạn chung câu 9–10】\n说话人：小月，不好意思，我可能会迟到几分钟。我走到一半，发现忘了拿手机。回家拿好了手机，又忘了拿沙发上的相机了，所以我又回去了一次。我也不知道今天怎么了，总是忘带东西。要坐公交车的时候，我才发现钱包也没拿，我又跑回家拿钱包。你别急，如果你先到了，就去花园旁边的咖啡馆坐一下。我要坐的公交车应该马上就到了。\n问9：说话人回家拿了几次东西？',
+         scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Tiểu Nguyệt, xin lỗi, tớ có thể đến muộn vài phút. Đi được nửa đường, tớ phát hiện quên cầm điện thoại. Về nhà lấy điện thoại xong, lại quên cầm máy ảnh trên ghế sofa, nên tớ quay về thêm một lần nữa. Tớ cũng chẳng hiểu hôm nay sao nữa, cứ quên mang đồ. Lúc định lên xe buýt, tớ mới phát hiện cả ví cũng chưa cầm, lại chạy về nhà lấy ví. Cậu đừng sốt ruột, nếu cậu đến trước thì ra quán cà phê cạnh vườn hoa ngồi chờ. Xe buýt tớ đi chắc sắp đến rồi.\nHỏi 9: Người nói đã về nhà lấy đồ mấy lần?',
+         why:'Về nhà lấy đồ 3 lần: (1) điện thoại, (2) máy ảnh "又回去了一次", (3) ví "又跑回家拿钱包" → C 三次. Đáp án: C.'},
+      10:{script:'【Đoạn chung câu 9–10】\n说话人：小月，不好意思，我可能会迟到几分钟。我走到一半，发现忘了拿手机。回家拿好了手机，又忘了拿沙发上的相机了，所以我又回去了一次。我也不知道今天怎么了，总是忘带东西。要坐公交车的时候，我才发现钱包也没拿，我又跑回家拿钱包。你别急，如果你先到了，就去花园旁边的咖啡馆坐一下。我要坐的公交车应该马上就到了。\n问10：说话人今天怎么过来的？',
+          scriptVi:'【Đoạn chung câu 9–10】\nNgười nói: Tiểu Nguyệt, xin lỗi, tớ có thể đến muộn vài phút. Đi được nửa đường, tớ phát hiện quên cầm điện thoại. Về nhà lấy điện thoại xong, lại quên cầm máy ảnh trên ghế sofa, nên tớ quay về thêm một lần nữa. Tớ cũng chẳng hiểu hôm nay sao nữa, cứ quên mang đồ. Lúc định lên xe buýt, tớ mới phát hiện cả ví cũng chưa cầm, lại chạy về nhà lấy ví. Cậu đừng sốt ruột, nếu cậu đến trước thì ra quán cà phê cạnh vườn hoa ngồi chờ. Xe buýt tớ đi chắc sắp đến rồi.\nHỏi 10: Hôm nay người nói đến bằng cách nào?',
+          why:'「我要坐的公交车应该马上就到了」= đi bằng XE BUÝT → C 坐公交车. Đáp án: C.'}
+    },
+    R: {
+      11:{why:'Hỏi "sắp nghỉ, định làm gì" → đáp 「妈妈说她要带我去海边」(mẹ đưa ra biển). Đáp án: B.'},
+      12:{why:'"Tuyết rơi, trên đường nhớ cẩn thận" → đáp 「好的，我会慢慢开的」(vâng, tôi sẽ lái chậm). Đáp án: A.'},
+      13:{why:'Hỏi "ga tàu điện ngầm đi thế nào" → đáp 「从这儿往前走，到了第一个路口，往右走就是」(chỉ đường). Đáp án: F.'},
+      14:{why:'Hỏi "cứ nhìn đồng hồ, có việc gấp à" → đáp 「爸爸让我晚上九点以前必须回家」(bố bắt về trước 9h). Đáp án: D.'},
+      15:{why:'Hỏi "còn 30 phút, có bị trễ không" → đáp 「不会，从这儿走过去只要十分钟」(không, đi bộ chỉ 10 phút). Đáp án: C.'},
+      16:{why:'「该（检票）了」= đến lúc SOÁT VÉ. Đáp án: F 检票.'},
+      17:{why:'「路上（小心）点儿」= trên đường CẨN THẬN chút. Đáp án: C 小心.'},
+      18:{why:'「你可以（选择）这家宾馆」= có thể LỰA CHỌN khách sạn này. Đáp án: A 选择.'},
+      19:{why:'「马上就坐（电梯）上去」= đi THANG MÁY lên ngay. Đáp án: D 电梯.'},
+      20:{why:'「我们这次旅游还坐（高铁）」= đi TÀU CAO TỐC. Đáp án: B 高铁.'},
+      21:{why:'Đoạn: 「房子虽然不大，但…住着很舒服」→ ở rất thoải mái. (A "rất lớn" sai vì "不大".) Đáp án: B 很舒服.'},
+      22:{why:'Đoạn: 「就能看到咖啡馆了，我就在那儿等你」→ đợi ở QUÁN CÀ PHÊ. Đáp án: B 咖啡馆.'},
+      23:{why:'Đoạn: 「如果天气好，咱们就去爬山」→ nếu không mưa thì đi leo núi. Đáp án: A 去外面爬山.'},
+      24:{why:'Đoạn: 「这几天天气越来越热了…下午就回来」→ về sớm vì trời nóng. Đáp án: A 天气热.'}
+    }
+  },
 };
 
 /* ---------------- XEM LẠI BÀI (review: giữ giao diện làm bài) ---------------- */
@@ -699,10 +959,12 @@ function sbtReviewHtml(u, r){
   const optRow=(n,key,label)=>{const o=g[n];const isAns=key===o.ans,isGot=key===o.got;const cls=isAns?'rv-correct':(isGot?'rv-wrong':'');const mark=isAns?'✓':(isGot?'✗':'');return `<div class="opt-row ${cls}"><b>${key}</b><span>${esc(label)}</span><i class="rv-mark">${mark}</i></div>`;};
   const exp=(t)=> t?`<div class="rv-exp">💡 ${esc(t)}</div>`:'';
   const pickLine=(o,ansExtra='')=>`<div class="rv-pick">Bạn chọn: <b class="${o.ok?'rv-ok':'rv-no'}">${o.got?esc(o.got):'—'}</b> · Đáp án: <b class="rv-ok">${esc(o.ans)}${ansExtra}</b></div>`;
-  // Script 听力原文 + giải thích từng câu (hiện khi SAI)
+  // Script 听力原文 hiện ở MỌI câu nghe; câu SAI thêm dịch nghĩa tiếng Việt + giải thích
   const EX=(SBT_EXPLAIN[u.id]||{}), EXL=EX.L||{}, EXR=EX.R||{};
   const scriptBlk=(s)=> s?`<div style="margin-top:8px"><div style="font-weight:700;font-size:13px;opacity:.7;margin-bottom:3px">🎧 Nội dung nghe (录音原文)</div><div class="passage" style="white-space:pre-line">${esc(s)}</div></div>`:'';
-  const lblk=(n,fb)=>{const e=EXL[n]; if(!e) return exp(fb); return scriptBlk(e.script)+exp(e.why);};
+  const viBlk=(s)=> s?`<div style="margin-top:6px"><div style="font-weight:700;font-size:13px;opacity:.7;margin-bottom:3px">📖 Dịch nghĩa</div><div class="passage" style="white-space:pre-line;font-style:italic">${esc(s)}</div></div>`:'';
+  // Câu nghe: luôn hiện script; nếu SAI thì thêm dịch nghĩa + giải thích
+  const lblk=(n,ok,fb)=>{const e=EXL[n]; if(!e) return ok?'':exp(fb); let out=scriptBlk(e.script); if(!ok) out+=viBlk(e.scriptVi)+exp(e.why); return out;};
   const rblk=(n)=>{const e=EXR[n]; return (e&&e.why)?exp(e.why):'';};
   let h='';
 
@@ -711,12 +973,12 @@ function sbtReviewHtml(u, r){
   h+=`<h4 class="sbt-part">Phần 1</h4>`;
   L.part1.items.forEach(it=>{ const o=g[it.n];
     h+=qhead(it.n)+`<div class="pic-pick-rv">`+['A','B','C','D'].map(k=>{const isAns=k===o.ans,isGot=k===o.got;const cls=isAns?'rv-correct':(isGot?'rv-wrong':'');return `<div class="pprv ${cls}"><img src="${L.pics[k]}"><span>${k} ${isAns?'✓':(isGot?'✗':'')}</span></div>`;}).join('')+`</div>`;
-    if(!o.ok) h+=lblk(it.n, `Đáp án đúng: ảnh ${o.ans}.`);
+    h+=lblk(it.n, o.ok, `Đáp án đúng: ảnh ${o.ans}.`);
   });
   [['Phần 2',L.part2],['Phần 3',L.part3]].forEach(([t,part])=>{ h+=`<h4 class="sbt-part">${t}</h4>`;
     part.items.forEach(it=>{ const o=g[it.n];
       h+=qhead(it.n)+Object.keys(it.opts).map(k=>optRow(it.n,k,it.opts[k])).join('');
-      if(!o.ok) h+=lblk(it.n, `Đáp án ${o.ans}: ${it.opts[o.ans]} (${it.optsVi[o.ans]}).`);
+      h+=lblk(it.n, o.ok, `Đáp án ${o.ans}: ${it.opts[o.ans]} (${it.optsVi[o.ans]}).`);
     });
   });
   h+=`</div>`;
