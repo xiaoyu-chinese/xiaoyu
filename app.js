@@ -189,15 +189,16 @@ function pageLesson(id){
     <div class="xlstabs">${lessonTabs}</div>
 
     <div class="xcard xflowc">
+      <div class="xflow-title" style="display:flex;align-items:baseline;gap:8px;font-weight:800;font-size:1.05rem;margin:0 0 10px">📋 Nhiệm vụ mỗi ngày <span style="font-weight:600;font-size:.85rem;opacity:.55">每日任务</span></div>
       <div class="xflow">
-        <div class="xstep done"><div class="xn">✓</div><div><div class="zh">间隔复习</div><div class="vi">Ôn tập từ cũ</div></div></div>
-        <div class="xstep cur"><div class="xn">2</div><div><div class="zh">今日新词</div><div class="vi">Từ mới bài này</div></div></div>
-        <div class="xstep"><div class="xn">3</div><div><div class="zh">SBT 练习</div><div class="vi">Bài tập sách</div></div></div>
-        <div class="xstep"><div class="xn">4</div><div><div class="zh">自由练习</div><div class="vi">Luyện tập tự chọn</div></div></div>
+        <div class="xstep done" data-step="ontap" style="cursor:pointer" title="Ôn tập từ cũ"><div class="xn">✓</div><div><div class="zh">间隔复习</div><div class="vi">Ôn tập từ cũ</div></div></div>
+        <div class="xstep cur" data-step="tumoi" style="cursor:pointer" title="Học từ mới của bài này"><div class="xn">2</div><div><div class="zh">今日新词</div><div class="vi">Từ mới bài này</div></div></div>
+        <div class="xstep" data-step="sbt" style="cursor:pointer" title="Vào bài tập SBT"><div class="xn">3</div><div><div class="zh">SBT 练习</div><div class="vi">Bài tập sách</div></div></div>
+        <div class="xstep" data-step="tuchon" style="cursor:pointer" title="Luyện tập tự chọn"><div class="xn">4</div><div><div class="zh">自由练习</div><div class="vi">Luyện tập tự chọn</div></div></div>
       </div>
     </div>
 
-    <div class="xcard">
+    <div class="xcard" id="sec-ontap">
       <div class="xsec"><div class="xsec-ic">🔁</div><h3>间隔复习 – Ôn tập từ cũ</h3><span class="xreq">📌 Bắt buộc</span></div>
       <p class="muted" style="margin:2px 0 0;font-size:.9rem">Ôn lại từ vựng theo lịch cá nhân hóa dựa trên kết quả học tập và mức độ ghi nhớ.</p>
       <div class="xstats4">
@@ -249,6 +250,14 @@ function pageLesson(id){
   $('#les-audio')&&($('#les-audio').onclick=()=>toast('Audio bài học sẽ bổ sung sau nhé'));
   updateDashStats();
   renderDashCard();
+  // 4 bước "Nhiệm vụ mỗi ngày" bấm được -> nhảy tới mục tương ứng
+  root.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{
+    const s=b.dataset.step;
+    if(s==='ontap'){ const el=document.getElementById('sec-ontap'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
+    else if(s==='tumoi'){ reviewPickGame('lesson', STATE.lesson); }
+    else if(s==='sbt'){ go('exercise'); }
+    else if(s==='tuchon'){ go('review'); }
+  });
 }
 function updateDashStats(){
   const s=vocabStates(); const due=dueList().length; const weak=s.a;
