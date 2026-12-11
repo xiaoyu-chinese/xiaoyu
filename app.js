@@ -123,12 +123,14 @@ const NAV_GROUPS=[
     {id:'test',    ic:'🧪', t:'Kiểm tra'},
   ]},
   {label:'CÔNG CỤ HỌC TẬP',items:[
-    {id:'review', ic:'🔁', t:'Ôn tập thông minh'},
-    {id:'list',   ic:'📖', t:'Sổ tay từ vựng'},
-    {id:'mywords',ic:'⭐', t:'Từ vựng của tôi'},
-    {id:'stats',  ic:'📊', t:'Thống kê & Tiến bộ'},
-    {id:'rank',   ic:'🏆', t:'Xếp hạng'},
+    {id:'review',  ic:'🔁', t:'Ôn tập thông minh'},
+    {id:'practice',ic:'🎲', t:'Trung tâm luyện tập'},
+    {id:'list',    ic:'📖', t:'Sổ tay từ vựng'},
+    {id:'mywords', ic:'⭐', t:'Từ vựng của tôi'},
+    {id:'stats',   ic:'📊', t:'Thống kê & Tiến bộ'},
+    {id:'rank',    ic:'🏆', t:'Xếp hạng'},
   ]},
+  {items:[{id:'_help', ic:'❔', t:'Hướng dẫn sử dụng'}]},
 ];
 function xtopbar(){return `<div class="xtop">
   <a class="xbrand" href="#" data-r="home"><img src="avatar.png" alt="XiaoYu"><div><b>XiaoYu Chinese</b><small>Học tiếng Trung – Vững tương lai</small></div></a>
@@ -162,6 +164,7 @@ function go(r){ ROUTE=r; liveCleanup();
   if(r==='exercise'||r==='sbt')return pageSBT();
   if(r==='test')return pageTest();
   if(r==='review')return pageReview();
+  if(r==='practice')return pagePractice();
   if(r==='list')return pageList();
   if(r==='mywords')return pageMyWords();
   if(r==='stats')return pageStats();
@@ -773,6 +776,7 @@ function buildQueue(scope,lid){
   let words=[];
   if(scope==='due') words=dueList();
   else if(scope==='lesson'){ const l=LESSONS.find(x=>x.id===lid); words=l?l.words.map(w=>WORDMAP[w.id]):[]; }
+  else if(scope==='weak'){ words=ALLWORDS.filter(w=>{const c=CARDS[w.id]; return c&&isWeakCard(c);}); }
   else words=ALLWORDS.slice();
   // xáo trộn
   for(let i=words.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[words[i],words[j]]=[words[j],words[i]];}
@@ -780,10 +784,47 @@ function buildQueue(scope,lid){
 }
 const GAME_NAMES={flash:'Thẻ lật',listen:'Nghe → gõ chữ',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',mean:'Chọn nghĩa'};
 
-function startGame(game,scope,lid){
+/* ================= TRUNG TÂM LUYỆN TẬP (练习中心 — mục 7) ================= */
+let PRAC={scope:'lesson', lid:null};
+function pagePractice(){
+  const lessons=LESSONS;
+  if(!PRAC.lid) PRAC.lid=STATE.lesson||(lessons[0]&&lessons[0].id)||null;
+  const scopes=[{k:'lesson',t:'Bài hiện tại'},{k:'weak',t:'Từ hay sai'},{k:'all',t:'Toàn bộ khóa'}];
+  const lessonOpts=lessons.map(l=>`<option value="${l.id}" ${l.id===PRAC.lid?'selected':''}>${esc(l.title)}</option>`).join('');
+  const groups=[
+    {t:'A · Nhận diện từ', games:[
+      {g:'mean', ic:'🎯', t:'Chọn nghĩa', d:'Nhìn Hán, chọn nghĩa đúng'},
+      {g:'flash',ic:'📇', t:'Thẻ lật',   d:'Nhìn Hán, nghe âm → nhớ nghĩa'}]},
+    {t:'B · Luyện nghe', games:[
+      {g:'listen',ic:'🎧', t:'Nghe → gõ chữ', d:'Nghe âm, ẩn Hán → gõ 汉字'}]},
+    {t:'C · Luyện viết', games:[
+      {g:'hanzi', ic:'✍️', t:'Gõ chữ Hán', d:'Nhìn nghĩa → gõ 汉字'},
+      {g:'pinyin',ic:'🔤', t:'Gõ pinyin',  d:'Nhìn Hán → gõ pinyin'}]},
+  ];
+  shell(`<div class="card">
+    <div class="spread"><h2 style="margin:0">🎲 练习中心 · Trung tâm luyện tập</h2></div>
+    <p class="muted" style="margin:6px 0 0">Khu luyện tập <b>tự chọn</b> — không thay thế quy trình bắt buộc (ôn từ cũ → học từ mới → SBT) và <b>không ảnh hưởng lịch ôn chính</b>.</p>
+    <div style="margin:16px 0 6px;font-weight:700">Phạm vi luyện</div>
+    <div class="seg" id="prac-scope">${scopes.map(s=>`<button data-s="${s.k}" class="${PRAC.scope===s.k?'on':''}">${s.t}</button>`).join('')}</div>
+    <div id="prac-lesson" ${PRAC.scope==='lesson'?'':'hidden'} style="margin-top:10px">
+      <select id="prac-lid" class="ansbox" style="width:100%">${lessonOpts}</select>
+    </div>
+    ${groups.map(gr=>`<div style="margin-top:18px"><div style="font-weight:700;color:#1b6fb3;margin-bottom:8px">${gr.t}</div>
+      <div class="grid cols2">${gr.games.map(x=>`<div class="gamecard" data-g="${x.g}"><div class="gi">${x.ic}</div><b>${x.t}</b><small>${x.d}</small></div>`).join('')}</div></div>`).join('')}
+    <p class="muted" style="margin-top:18px;font-size:.84rem">Các dạng nghe chép (听写), dịch (翻译), ghi âm (跟读)… sẽ bổ sung ở giai đoạn sau.</p>
+  </div>`);
+  root.querySelectorAll('#prac-scope [data-s]').forEach(b=>b.onclick=()=>{ PRAC.scope=b.dataset.s; pagePractice(); });
+  const sel=document.getElementById('prac-lid'); if(sel)sel.onchange=()=>{ PRAC.lid=sel.value; };
+  root.querySelectorAll('.gamecard[data-g]').forEach(c=>c.onclick=()=>{
+    startGame(c.dataset.g, PRAC.scope, PRAC.lid, {noSchedule:true, mode:'practice'});
+  });
+}
+
+function startGame(game,scope,lid,opts){
   const queue=buildQueue(scope,lid);
   if(!queue.length) return toast('Không có từ trong phạm vi này');
-  const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:scope)};
+  const noSchedule=!!(opts&&opts.noSchedule);
+  const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:scope),noSchedule,mode:(opts&&opts.mode)||'review'};
   let i=0, tStart=0;
   function frame(inner){
     shell(`<div class="card">
@@ -793,10 +834,19 @@ function startGame(game,scope,lid){
     $('#x').onclick=()=>finish(true);
   }
   async function grade(item,g){
-    const ms=Date.now()-tStart; item.card.timeMs=(item.card.timeMs||0)+ms;
-    schedule(item.card,g); session.reviewed++; g===0?session.wrong++:session.correct++;
-    item.card.wid=item.w.id; item.card.lessonId=item.w.lessonId;
-    await saveCard(item.card); i++; step();
+    const ms=Date.now()-tStart;
+    if(noSchedule){
+      // Luyện tập thêm: KHÔNG tạo/đổi lịch ôn ngắt quãng. Chỉ cập nhật đúng/sai nếu thẻ đã tồn tại.
+      const c=CARDS[item.w.id];
+      if(c){ if(g===0)c.wrong=(c.wrong||0)+1; else c.correct=(c.correct||0)+1; c.timeMs=(c.timeMs||0)+ms; c.wid=item.w.id; c.lessonId=item.w.lessonId; await saveCard(c); }
+    } else {
+      item.card.timeMs=(item.card.timeMs||0)+ms;
+      schedule(item.card,g);
+      item.card.wid=item.w.id; item.card.lessonId=item.w.lessonId;
+      await saveCard(item.card);
+    }
+    session.reviewed++; g===0?session.wrong++:session.correct++;
+    i++; step();
   }
   function step(){
     if(i>=queue.length) return finish(false);
