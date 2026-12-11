@@ -739,7 +739,15 @@ function drawList(){
 }
 
 /* ================= ÔN TỪ VỰNG ================= */
+let REVIEW_RANGE={from:null,to:null};
 function pageReview(){
+  const currentIdx=STATE.lesson?LESSONS.findIndex(l=>l.id===STATE.lesson):-1;
+  const availableLessons=currentIdx>=0?LESSONS.slice(0,currentIdx+1):LESSONS;
+  if(!REVIEW_RANGE.from) REVIEW_RANGE.from=availableLessons[0]?.id||null;
+  if(!REVIEW_RANGE.to) REVIEW_RANGE.to=availableLessons[availableLessons.length-1]?.id||null;
+  if(!availableLessons.some(l=>l.id===REVIEW_RANGE.from)) REVIEW_RANGE.from=availableLessons[0]?.id||null;
+  if(!availableLessons.some(l=>l.id===REVIEW_RANGE.to)) REVIEW_RANGE.to=availableLessons[availableLessons.length-1]?.id||null;
+  const rangeOptions=availableLessons.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join('');
   shell(`
     <div class="card">
       <h2>🎮 Ôn từ vựng</h2>
@@ -748,8 +756,16 @@ function pageReview(){
       <select id="scope">
         <option value="due">🔁 Từ đến hạn hôm nay (${dueList().length})</option>
         <option value="all">🌊 Tất cả ${TOTAL_WORDS} từ</option>
+        <option value="range">📚 Chọn phạm vi nhiều bài</option>
         ${LESSONS.map(l=>`<option value="les:${l.id}">${esc(l.title)} (${l.words.length})</option>`).join('')}
       </select>
+      <div id="review-range" style="margin-top:12px;display:none">
+        <div class="grid cols2">
+          <div><label for="review-from">Từ bài</label><select id="review-from" style="width:100%">${rangeOptions}</select></div>
+          <div><label for="review-to">Đến bài</label><select id="review-to" style="width:100%">${rangeOptions}</select></div>
+        </div>
+        <p class="muted" style="font-size:.82rem;margin:7px 0 0">Chỉ cho chọn đến bài hiện tại đã mở trong danh sách bài học. Ví dụ: Bài 1–5 sẽ không lấy từ Bài 6.</p>
+      </div>
     </div>
     <div class="card">
       <h3>Chọn kiểu chơi</h3>
@@ -762,10 +778,20 @@ function pageReview(){
       </div>
     </div>`);
   const scopeSel=$('#scope');
+  const rangeBox=$('#review-range');
+  const fromSel=$('#review-from'),toSel=$('#review-to');
+  if(fromSel)fromSel.value=REVIEW_RANGE.from;
+  if(toSel)toSel.value=REVIEW_RANGE.to;
+  if(scopeSel)scopeSel.onchange=()=>{if(rangeBox)rangeBox.style.display=scopeSel.value==='range'?'block':'none';};
+  if(fromSel)fromSel.onchange=()=>{REVIEW_RANGE.from=fromSel.value; if(LESSONS.findIndex(l=>l.id===REVIEW_RANGE.from)>LESSONS.findIndex(l=>l.id===REVIEW_RANGE.to))REVIEW_RANGE.to=REVIEW_RANGE.from; pageReview(); $('#scope').value='range'; $('#review-range').style.display='block';};
+  if(toSel)toSel.onchange=()=>{REVIEW_RANGE.to=toSel.value; if(LESSONS.findIndex(l=>l.id===REVIEW_RANGE.to)<LESSONS.findIndex(l=>l.id===REVIEW_RANGE.from))REVIEW_RANGE.from=REVIEW_RANGE.to; pageReview(); $('#scope').value='range'; $('#review-range').style.display='block';};
   root.querySelectorAll('[data-g]').forEach(c=>c.onclick=()=>{
-    const v=scopeSel.value; let scope='all',lid=null;
-    if(v==='due')scope='due'; else if(v==='all')scope='all'; else {scope='lesson';lid=v.slice(4);}
-    startGame(c.dataset.g,scope,lid);
+    const v=scopeSel.value; let scope='all',lid=null,opts={};
+    if(v==='due')scope='due';
+    else if(v==='all')scope='all';
+    else if(v==='range'){scope='range';lid=REVIEW_RANGE.from;opts.rangeTo=REVIEW_RANGE.to;}
+    else {scope='lesson';lid=v.slice(4);}
+    startGame(c.dataset.g,scope,lid,opts);
   });
 }
 function reviewPickGame(scope,lid){ // Học từ mới: giữ đúng thứ tự xuất hiện trong giáo trình
@@ -830,8 +856,20 @@ function pagePractice(){
     </div>
     <div id="prac-scope-note" class="muted" style="margin-top:10px;font-size:.85rem">${practiceScopeDescription(PRAC.scope,PRAC.lid,PRAC.from,PRAC.to)}</div>
     ${groups.map(gr=>`<div style="margin-top:18px"><div style="font-weight:700;color:#1b6fb3;margin-bottom:8px">${gr.t}</div><div class="grid cols2">${gr.games.map(x=>`<div class="gamecard" data-g="${x.g}"><div class="gi">${x.ic}</div><b>${x.t}</b><small>${x.d}</small></div>`).join('')}</div></div>`).join('')}
-    <div class="card" style="margin-top:16px;background:#f5f9ff;border:1px solid #dceafa">
-      <b>Kho bài tập mở rộng</b><p class="muted" style="margin:5px 0 0;font-size:.85rem">Các dạng nghe chép chính tả, dịch câu, điền từ, đặt câu và luyện đọc sẽ được bổ sung theo từng bài. Câu hỏi mới cần gắn với từ vựng, kỹ năng và mức độ để tránh lặp lại máy móc.</p>
+    <div class="card" style="margin-top:16px">
+      <h3>🧩 Bài tập mở rộng · Chọn mẫu để luyện</h3>
+      <p class="muted" style="margin:5px 0 12px;font-size:.85rem">Bài luyện lấy từ trong phạm vi đã chọn. Một số dạng được tự chấm; bài dịch, đặt câu và luyện đọc có phần đối chiếu/tự đánh giá, không chấm máy khi chưa đủ căn cứ.</p>
+      <div class="grid cols2">
+        <div class="gamecard" data-template="dictation"><div class="gi">🎧</div><b>1. Nghe chép chính tả · 听写</b><small>Nghe từ, nhập chữ Hán và đối chiếu</small></div>
+        <div class="gamecard" data-template="translate-zhvi"><div class="gi">🇨🇳</div><b>2. Dịch Trung → Việt</b><small>Dịch câu tiếng Trung, xem bản dịch tham khảo</small></div>
+        <div class="gamecard" data-template="translate-vizh"><div class="gi">🇻🇳</div><b>3. Dịch Việt → Trung</b><small>Dịch câu tiếng Việt, đối chiếu câu tiếng Trung</small></div>
+        <div class="gamecard" data-template="cloze"><div class="gi">🧩</div><b>4. Điền từ vào câu</b><small>Chọn hoặc nhập từ còn thiếu trong ngữ cảnh</small></div>
+        <div class="gamecard" data-template="sentence-order"><div class="gi">🧱</div><b>5. Sắp xếp từ thành câu</b><small>Sắp xếp các cụm từ thành câu hoàn chỉnh</small></div>
+        <div class="gamecard" data-template="compose"><div class="gi">✍️</div><b>6. Đặt câu với từ mục tiêu</b><small>Tự viết câu mới có sử dụng từ được giao</small></div>
+        <div class="gamecard" data-template="read-aloud"><div class="gi">🎙️</div><b>7. Ghi âm và luyện đọc theo mẫu</b><small>Nghe mẫu, ghi âm, nghe lại và tự đánh giá</small></div>
+        <div class="gamecard" data-template="recognize"><div class="gi">🎯</div><b>Bổ trợ: Nhận diện nghĩa</b><small>Chọn nghĩa đúng trong 4 phương án</small></div>
+        <div class="gamecard" data-template="pinyin"><div class="gi">🔤</div><b>Bổ trợ: Viết pinyin</b><small>Nhập pinyin có dấu thanh</small></div>
+      </div>
     </div>
   </div>`);
   const fromEl=document.getElementById('prac-from'),toEl=document.getElementById('prac-to');
@@ -844,6 +882,12 @@ function pagePractice(){
     const cfg=practiceQueueScope();
     if(!cfg) return toast('Phạm vi bài học không hợp lệ');
     startGame(c.dataset.g,cfg.scope,cfg.from||cfg.lid,{noSchedule:true,mode:'practice',rangeTo:cfg.to});
+  });
+  root.querySelectorAll('.gamecard[data-template]').forEach(c=>c.onclick=()=>{
+    const cfg=practiceQueueScope();
+    if(!cfg) return toast('Phạm vi bài học không hợp lệ');
+    const words=buildQueue(cfg.scope,cfg.from||cfg.lid,cfg.to,{preserveOrder:true}).map(x=>x.w).filter(Boolean);
+    startTemplatePractice(c.dataset.template,words);
   });
 }
 function practiceScopeDescription(scope,lid,from,to){
@@ -862,6 +906,85 @@ function practiceQueueScope(){
   if(PRAC.scope==='recent')return {scope:'range',from:learned[Math.max(0,learned.length-3)].id,to:learned[learned.length-1].id};
   if(PRAC.scope==='range')return {scope:'range',from:PRAC.from,to:PRAC.to};
   return null;
+}
+
+
+/* ================= BÀI TẬP MỞ RỘNG THEO TEMPLATE ================= */
+function startTemplatePractice(kind, sourceWords){
+  const words=(sourceWords||[]).filter(w=>w&&w.hanzi&&w.vi);
+  if(!words.length)return toast('Không có từ phù hợp trong phạm vi đã chọn');
+  const shuffle=a=>{const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;};
+  const take=shuffle(words).slice(0,Math.min(10,words.length));
+  const labels={recognize:'Nhận diện nghĩa',dictation:'Nghe chép chính tả · 听写',pinyin:'Viết pinyin',cloze:'Điền từ vào câu', 'translate-zhvi':'Dịch Trung → Việt','translate-vizh':'Dịch Việt → Trung','sentence-order':'Sắp xếp từ thành câu',compose:'Đặt câu với từ mục tiêu','read-aloud':'Ghi âm và luyện đọc'};
+  let index=0,correct=0,completed=0,checked=false,mediaRecorder=null,recordedChunks=[],recordingUrl=null,stream=null;
+  const cleanupRecording=()=>{try{if(mediaRecorder&&mediaRecorder.state==='recording')mediaRecorder.stop();}catch(e){}try{if(stream)stream.getTracks().forEach(t=>t.stop());}catch(e){}try{if(recordingUrl)URL.revokeObjectURL(recordingUrl);}catch(e){}mediaRecorder=null;stream=null;recordingUrl=null;recordedChunks=[];};
+  const sentenceTokens=sentence=>{
+    try{if(window.Intl&&Intl.Segmenter){const seg=new Intl.Segmenter('zh',{granularity:'word'});const out=[...seg.segment(sentence)].map(x=>x.segment.trim()).filter(x=>x&&!/^[，。！？、,.!?；：]+$/.test(x));if(out.length>1)return out;}}catch(e){}
+    return Array.from(sentence).filter(x=>!/[，。！？、,.!?；：]/.test(x));
+  };
+  function renderItem(){
+    cleanupRecording();
+    if(index>=take.length){
+      shell(`<div class="card"><h2>🎉 Hoàn thành bài luyện</h2><p>Bạn đã hoàn thành ${completed}/${take.length} nhiệm vụ.</p><div class="soft" style="padding:16px;margin:12px 0"><b>Số câu tự chấm đúng: ${correct}</b><p class="muted" style="margin:6px 0 0">Các bài dịch, đặt câu và luyện đọc được tự đối chiếu hoặc tự đánh giá; hệ thống không tự nhận là đã chấm chính xác ngữ nghĩa/phát âm.</p></div><button class="btn" id="back-templates">Quay lại trung tâm luyện tập</button></div>`);
+      $('#back-templates').onclick=()=>pagePractice();return;
+    }
+    const w=take[index]; let prompt='',extra='',answerLabel='Kiểm tra đáp án';
+    if(kind==='recognize'){const opts=shuffle([w,...shuffle(words.filter(x=>x.id!==w.id)).slice(0,3)]);prompt=`<div class="muted">Chọn nghĩa tiếng Việt phù hợp</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><div class="grid">${opts.map(o=>`<button class="btn btn-light template-option" data-answer="${esc(o.id)}">${esc(o.vi)}</button>`).join('')}</div>`;}
+    if(kind==='dictation'){prompt=`<div class="muted">Nghe từ và nhập chữ Hán</div><div style="margin:16px 0">${audioBtns('w')}</div><input id="template-answer" class="ansbox" placeholder="输入汉字" autocomplete="off">`;extra='dictation';}
+    if(kind==='pinyin'){prompt=`<div class="muted">Nhập pinyin có dấu thanh cho từ sau</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><input id="template-answer" class="ansbox" placeholder="Ví dụ: hǎo" autocomplete="off">`;extra='pinyin';}
+    if(kind==='cloze'){const sentence=w.ex||'';const at=sentence.indexOf(w.hanzi);const masked=at>=0?sentence.slice(0,at)+'＿＿＿'+sentence.slice(at+w.hanzi.length):sentence;prompt=`<div class="muted">Điền từ mục tiêu vào câu</div><h2>${esc(masked)}</h2><p class="muted">Nghĩa từ: ${esc(w.vi)}</p><input id="template-answer" class="ansbox" placeholder="Nhập từ còn thiếu">`;extra='hanzi';}
+    if(kind==='translate-zhvi'){prompt=`<div class="muted">Dịch câu tiếng Trung sau sang tiếng Việt</div><h3 style="font-size:1.25rem;line-height:1.7">${esc(w.ex||w.hanzi)}</h3><textarea id="template-answer" class="ansbox" rows="3" placeholder="Nhập bản dịch tiếng Việt"></textarea><p class="muted">Sau khi gửi, xem bản dịch tham khảo trong giáo trình. Hệ thống không tự chấm đúng/sai bản dịch.</p>`;extra='self-translate-zhvi';answerLabel='Xem bản dịch tham khảo';}
+    if(kind==='translate-vizh'){prompt=`<div class="muted">Dịch câu tiếng Việt sau sang tiếng Trung</div><h3 style="font-size:1.15rem;line-height:1.7">${esc(w.exVi||w.vi)}</h3><p class="muted">Từ mục tiêu: <b>${esc(w.hanzi)}</b> · ${esc(w.pinyin)}</p><textarea id="template-answer" class="ansbox" rows="3" placeholder="输入中文句子"></textarea><p class="muted">Có thể có nhiều cách dịch đúng. Hãy tự đối chiếu với câu mẫu, không chấm máy theo một đáp án duy nhất.</p>`;extra='self-translate-vizh';answerLabel='Xem câu mẫu';}
+    if(kind==='sentence-order'){const tokens=sentenceTokens(w.ex||w.hanzi);const scrambled=shuffle(tokens);prompt=`<div class="muted">Sắp xếp các cụm từ theo đúng trật tự để tạo thành câu</div><p class="muted">Nghĩa tham khảo: ${esc(w.exVi||w.vi)}</p><div id="order-pieces" class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${scrambled.map((t,i)=>`<button type="button" class="btn btn-light order-piece" data-piece="${i}" data-value="${esc(t)}">${esc(t)}</button>`).join('')}</div><div style="margin-top:12px"><b>Câu của bạn</b><div id="order-answer" class="ansbox" style="min-height:48px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div><button type="button" class="linklike" id="order-reset">Làm lại</button></div>`;extra='sentence-order';answerLabel='Kiểm tra thứ tự';}
+    if(kind==='compose'){prompt=`<div class="muted">Hãy tự viết một câu tiếng Trung mới có sử dụng từ này</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><p>${esc(w.pinyin)} · ${esc(w.vi)}</p><textarea id="template-answer" class="ansbox" rows="3" placeholder="Viết câu của bạn..."></textarea><p class="muted">Bài này cần giáo viên hoặc người học đối chiếu ngữ cảnh; hệ thống không tự động đánh giá đúng/sai.</p>`;extra='compose';answerLabel='Xem câu mẫu tham khảo';}
+    if(kind==='read-aloud'){prompt=`<div class="muted">Nghe mẫu, sau đó ghi âm giọng đọc của bạn</div><div style="font-size:1.6rem;font-weight:700;margin:14px 0">${esc(w.ex||w.hanzi)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${audioBtns('ex')}<button type="button" class="btn btn-light" id="read-record">🔴 Bắt đầu ghi âm</button><button type="button" class="btn btn-light" id="read-stop" disabled>⏹ Dừng</button><button type="button" class="btn btn-light" id="read-play" disabled>▶ Nghe bản ghi</button></div><div id="read-status" class="muted" style="margin-top:10px">Cần cho phép trình duyệt sử dụng micro. Bản ghi chỉ phát lại trong lượt luyện này, không tải lên máy chủ.</div><p class="muted">Sau khi nghe lại, tự đánh giá: đã đọc đủ câu, đúng thanh điệu và rõ âm chưa?</p><div class="grid cols2"><button type="button" class="btn btn-light read-rating" data-rating="again">Cần luyện thêm</button><button type="button" class="btn btn-light read-rating" data-rating="ok">Đã đọc tương đối rõ</button></div>`;extra='read-aloud';answerLabel='Hoàn thành lượt đọc';}
+    shell(`<div class="card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" style="margin-top:12px"></div><button class="btn block" id="template-check" style="margin-top:14px">${answerLabel}</button></div>`);
+    if(kind==='dictation')wireAudio(root,w);
+    if(kind==='read-aloud'){
+      wireAudio(root,w);
+      const rec=$('#read-record'),stop=$('#read-stop'),play=$('#read-play'),status=$('#read-status');
+      rec.onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error('Trình duyệt chưa hỗ trợ ghi âm. Hãy dùng Chrome hoặc Edge mới.');stream=await navigator.mediaDevices.getUserMedia({audio:true});recordedChunks=[];mediaRecorder=new MediaRecorder(stream);mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size)recordedChunks.push(e.data);};mediaRecorder.onstop=()=>{const blob=new Blob(recordedChunks,{type:mediaRecorder.mimeType||'audio/webm'});recordingUrl=URL.createObjectURL(blob);play.disabled=false;status.textContent='Đã ghi âm. Bạn có thể nghe lại và tự đánh giá.';stream?.getTracks().forEach(t=>t.stop());};mediaRecorder.start();rec.disabled=true;stop.disabled=false;status.textContent='Đang ghi âm…';}catch(e){status.textContent='Không thể ghi âm: '+(e.message||'Bạn hãy kiểm tra quyền micro và dùng HTTPS.');}};
+      stop.onclick=()=>{if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();rec.disabled=false;stop.disabled=true;}};
+      play.onclick=()=>{if(recordingUrl){const a=new Audio(recordingUrl);a.play().catch(()=>status.textContent='Không phát được bản ghi trên thiết bị này.');}};
+      root.querySelectorAll('.read-rating').forEach(b=>b.onclick=()=>{root.querySelectorAll('.read-rating').forEach(x=>x.classList.remove('on'));b.classList.add('on');});
+    }
+    $('#template-exit').onclick=()=>{cleanupRecording();pagePractice();};
+    let orderSelected=[];
+    if(kind==='sentence-order'){
+      const paint=()=>{$('#order-answer').innerHTML=orderSelected.map((t,i)=>`<button type="button" class="btn sm" data-remove="${i}">${esc(t)} ×</button>`).join('');root.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{orderSelected.splice(+b.dataset.remove,1);paint();});};
+      root.querySelectorAll('.order-piece').forEach(b=>b.onclick=()=>{if(b.disabled)return;b.disabled=true;orderSelected.push(b.dataset.value);paint();});
+      $('#order-reset').onclick=()=>{orderSelected=[];root.querySelectorAll('.order-piece').forEach(b=>b.disabled=false);paint();};
+    }
+    root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok)correct++;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';});
+    $('#template-check').onclick=()=>{
+      if(checked){index++;checked=false;renderItem();return;}
+      if(extra==='read-aloud'){
+        if(mediaRecorder&&mediaRecorder.state==='recording')return toast('Hãy dừng ghi âm trước khi hoàn thành');
+        if(!root.querySelector('.read-rating.on'))return toast('Hãy tự chọn mức độ đọc của bạn');
+        completed++;checked=true;$('#template-feedback').innerHTML='<div class="opt ok">Đã ghi nhận bạn hoàn thành lượt luyện đọc. Đây là tự đánh giá, không phải điểm phát âm tự động.</div>';
+      } else if(extra==='sentence-order'){
+        if(orderSelected.length!==sentenceTokens(w.ex||w.hanzi).length)return toast('Hãy chọn đủ các cụm từ');
+        checked=true;const answer=orderSelected.join('');const ok=normHan(answer)===normHan(w.ex||w.hanzi);if(ok)correct++;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Đúng thứ tự!':'Chưa khớp câu mẫu.'}<br>Đáp án tham khảo: <b>${esc(w.ex||w.hanzi)}</b></div>`;
+      } else {
+        const val=$('#template-answer')?.value||'';
+        if(!val.trim())return toast('Bạn hãy nhập câu trả lời trước nhé');
+        checked=true;let ok=false,fb='';
+        if(extra==='dictation'){ok=normHan(val)===normHan(w.hanzi);fb=ok?'✅ Chính xác!':`❌ Đáp án: ${w.hanzi}`;}
+        else if(extra==='pinyin'){ok=normPinyin(val)===normPinyin(w.pinyin);fb=ok?'✅ Chính xác!':`❌ Pinyin: ${w.pinyin}`;}
+        else if(extra==='hanzi'){ok=normHan(val)===normHan(w.hanzi);fb=ok?'✅ Chính xác!':`❌ Đáp án: ${w.hanzi}`;}
+        else if(extra==='self-translate-zhvi'){fb=`Bản dịch tham khảo: <b>${esc(w.exVi||w.vi)}</b><br><small>Hãy tự so sánh ý nghĩa; cách dịch của bạn có thể khác.</small>`;}
+        else if(extra==='self-translate-vizh'){fb=`Câu tiếng Trung tham khảo: <b>${esc(w.ex||w.hanzi)}</b><br><small>Đáp án khác vẫn có thể đúng nếu diễn đạt tự nhiên và đúng nghĩa.</small>`;}
+        else if(extra==='compose'){fb=`Câu ví dụ trong giáo trình để tham khảo: <b>${esc(w.ex||'Chưa có câu mẫu')}</b><br>${esc(w.exVi||'')}`;}
+        if(['dictation','pinyin','hanzi'].includes(extra)&&ok)correct++;
+        completed++;
+        if(extra==='dictation'||extra==='pinyin'||extra==='hanzi')$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${fb}</div>`;
+        else $('#template-feedback').innerHTML=`<div class="opt">${fb}</div>`;
+        const el=$('#template-answer');if(el)el.disabled=true;
+      }
+      $('#template-check').textContent='Tiếp theo →';
+    };
+  }
+  renderItem();
 }
 
 function startGame(game,scope,lid,opts){
@@ -1049,7 +1172,7 @@ function startGameFromWords(game,words){
 let _customQueue=null;
 // mở rộng buildQueue cho scope _custom
 const _origBuildQueue=buildQueue;
-buildQueue=function(scope,lid){ if(scope==='_custom'&&_customQueue){const q=_customQueue;_customQueue=null;return q;} return _origBuildQueue(scope,lid); };
+buildQueue=function(scope,lid,rangeTo,opts){ if(scope==='_custom'&&_customQueue){const q=_customQueue;_customQueue=null;return q;} return _origBuildQueue(scope,lid,rangeTo,opts); };
 
 /* ================= BẢNG XẾP HẠNG ================= */
 async function pageRank(){
