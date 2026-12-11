@@ -530,3 +530,162 @@ body.xy-study-mode .xmain>.card{flex:0 0 auto}
  .xy-praise-card{min-width:200px}
 }
 @media(prefers-reduced-motion:reduce){.xy-praise-pop,.xy-praise-pop.shown,.xy-praise-pop.out{animation:none;opacity:1;transform:none}}
+
+/* XiaoYu game header + bunny celebration refresh */
+#app .xy-game-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-height:42px}
+#app .xy-game-head .pill{margin-right:auto}
+#app .xy-streak-badge{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;background:linear-gradient(100deg,#fff0d8,#ffe6f1);border:1px solid #ffd3df;color:#b84b76;font-weight:850;font-size:.94rem;white-space:nowrap;box-shadow:0 3px 10px rgba(218,126,160,.10)}
+#app .xy-streak-badge.active{background:linear-gradient(100deg,#ffe5a8,#ffd5e9);color:#a72d69;border-color:#ffc1d9}
+.xy-praise-pop{position:fixed;z-index:9999;right:clamp(14px,2.5vw,34px);bottom:calc(88px + env(safe-area-inset-bottom,0px));left:auto;top:auto;transform:translateY(12px) scale(.94);opacity:0;pointer-events:none}
+.xy-praise-pop.shown{animation:xyPraiseIn .48s cubic-bezier(.2,.8,.2,1) forwards}
+.xy-praise-pop.out{animation:xyPraiseOut .4s ease-in forwards}
+.xy-praise-card{position:relative;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;max-width:min(240px,calc(100vw - 28px));padding:0;background:transparent;border:0;box-shadow:none}
+.xy-praise-card img{width:94px;height:108px;object-fit:contain;border:0;border-radius:0;box-shadow:none;filter:drop-shadow(0 6px 8px rgba(196,117,153,.18))}
+.xy-praise-bubble{position:relative;max-width:150px;padding:10px 14px;border:2px solid #ff9bc7;border-radius:20px 20px 20px 7px;background:linear-gradient(135deg,#fff,#fff0f7);box-shadow:0 6px 18px rgba(213,117,163,.16);color:#d83e83;font-family:'Baloo 2',sans-serif;font-weight:850;font-size:1rem;line-height:1.15;text-align:center;transform:rotate(-3deg)}
+.xy-praise-bubble:after{content:"";position:absolute;left:18px;bottom:-8px;width:13px;height:13px;background:#fff5fa;border-left:2px solid #ff9bc7;border-bottom:2px solid #ff9bc7;transform:rotate(-45deg)}
+.xy-praise-spark{position:absolute;right:75px;top:-8px;font-size:1.15rem;animation:xySpark .9s ease-in-out infinite alternate}
+@keyframes xySpark{to{transform:translateY(-5px) rotate(16deg) scale(1.15)}}
+@media(max-width:760px){
+ #app .xy-game-head{gap:7px}
+ #app .xy-streak-badge{padding:6px 10px;font-size:.8rem}
+ .xy-praise-pop{right:8px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ .xy-praise-card img{width:76px;height:88px}
+ .xy-praise-bubble{font-size:.88rem;padding:8px 10px;max-width:125px}
+}
+
+
+/* Official XiaoYu bunny + compact fixed study controls */
+#app .practice-action-dock.xy-dock{right:clamp(12px,2vw,28px);left:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:auto;max-width:calc(100vw - 24px);padding:8px 10px;gap:9px;border-radius:20px}
+#app .practice-action-dock.xy-dock .btn{width:auto;min-width:132px;max-width:190px;min-height:44px;padding:10px 17px;font-size:.92rem}
+#app .practice-action-dock.xy-dock .btn-light{min-width:105px}
+.xy-praise-card img{width:112px;height:126px;object-fit:contain;object-position:center;filter:drop-shadow(0 7px 9px rgba(180,112,146,.2))}
+.xy-praise-bubble{font-size:1rem;max-width:148px}
+@media(max-width:760px){
+ #app .practice-action-dock.xy-dock{right:8px;left:8px;justify-content:space-between;width:auto;max-width:none;bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+ #app .practice-action-dock.xy-dock .btn{min-width:0;flex:1;padding:9px 10px;font-size:.84rem}
+ #app .practice-action-dock.xy-dock .btn-light{flex:0 0 auto;min-width:88px}
+ .xy-praise-card img{width:82px;height:96px}
+ .xy-praise-bubble{max-width:120px;font-size:.88rem}
+}
+
+/* ================================================================
+   XiaoYu bright pastel refresh — matches approved blue/pink/green mockup.
+   Scope is the learning app only. avatar.png remains the site avatar;
+   rabbit-mascot.png is used only inside the encouragement popup.
+   ================================================================ */
+#app{
+  --sky:#c9e6ff;
+  --sky2:#f0f7ff;
+  --ink:#15365f;
+  --muted:#607897;
+  --line:rgba(52,139,220,.24);
+  --brand:#1598f4;
+  --brand-d:#087bd7;
+  --jade:#16b982;
+  --good:#13b978;
+  --coral:#ff6f9f;
+  --sun:#ffbd36;
+  --shadow:0 14px 34px rgba(35,111,190,.15);
+  --shadow-sm:0 5px 16px rgba(30,119,205,.14);
+  background:linear-gradient(135deg,#edf7ff 0%,#f8fbff 58%,#fff2fa 100%);
+}
+#app .card{
+  background:linear-gradient(145deg,rgba(255,255,255,.97),rgba(246,250,255,.96));
+  border:1px solid rgba(255,255,255,.98);
+  box-shadow:0 12px 30px rgba(40,112,184,.13);
+}
+#app .btn{
+  background:linear-gradient(135deg,#20a7ff 0%,#087bdc 100%);
+  color:#fff;
+  box-shadow:0 7px 18px rgba(0,132,231,.26);
+  font-weight:850;
+}
+#app .btn:hover{filter:brightness(1.06);box-shadow:0 9px 22px rgba(0,132,231,.32)}
+#app .btn.btn-light,#app .btn.ghost{
+  background:linear-gradient(180deg,#fff 0%,#edf6ff 100%);
+  color:#087bd7;
+  border:1.5px solid #a9d2ff;
+  box-shadow:0 4px 12px rgba(54,133,213,.10);
+}
+#app .btn.good,#app .xy-check-btn:not(.is-next){
+  background:linear-gradient(135deg,#25d18e 0%,#08a96d 100%);
+  color:#fff;
+  box-shadow:0 7px 18px rgba(10,174,112,.24);
+}
+#app .xy-check-btn.is-next{
+  background:linear-gradient(135deg,#20a7ff 0%,#087bdc 100%)!important;
+  color:#fff!important;
+  box-shadow:0 7px 18px rgba(0,132,231,.27)!important;
+}
+#app .pill{background:linear-gradient(100deg,#d9f1ff,#c5e8ff);color:#0878c9}
+#app .progressbar{background:#cce7ff;border:1px solid rgba(255,255,255,.95);height:12px}
+#app .progressbar>i{background:linear-gradient(90deg,#19b7ff,#087fe4);border-radius:999px}
+#app .xy-game-head .xy-streak-badge{
+  background:linear-gradient(100deg,#ffe7f3,#ffd3e9);
+  border:1px solid #ffb9d9;
+  color:#d52270;
+  box-shadow:0 4px 13px rgba(220,66,142,.12);
+  font-size:1rem;
+  padding:9px 17px;
+}
+#app .xy-game-head .xy-streak-badge.active{
+  background:linear-gradient(100deg,#ffe4a6,#ffcce7);
+  color:#c21d69;
+  border-color:#ffadd2;
+}
+#app .practice-card{
+  background:linear-gradient(145deg,#fff 0%,#f2f7ff 72%,#fff4fb 100%);
+  border:1px solid #d7eaff;
+  box-shadow:0 14px 36px rgba(41,112,187,.15);
+}
+#app .practice-card .ansbox,#app .practice-card input.ansbox,#app .practice-card textarea.ansbox{
+  background:linear-gradient(180deg,#fff 0%,#f1f8ff 100%);
+  border:2px solid #9bcfff;
+  color:#163b68;
+  font-size:1.18rem;
+  font-weight:650;
+}
+#app .practice-card .ansbox:focus,#app .practice-card input.ansbox:focus,#app .practice-card textarea.ansbox:focus{
+  border-color:#168fff;box-shadow:0 0 0 4px rgba(22,143,255,.13)
+}
+#app .practice-action-dock.xy-dock{
+  left:calc(250px + clamp(18px,2.2vw,34px));
+  right:clamp(16px,2.2vw,34px);
+  width:auto;max-width:none;
+  justify-content:space-between;
+  padding:11px 16px;
+  border:1px solid #d5e8ff;
+  border-radius:24px;
+  background:rgba(255,255,255,.97);
+  box-shadow:0 12px 32px rgba(35,104,176,.18);
+}
+#app .practice-action-dock.xy-dock .btn{
+  min-width:150px;min-height:50px;padding:12px 22px;font-size:1rem;
+}
+#app .practice-action-dock.xy-dock .btn-light{min-width:150px}
+#app .xy-key-hint{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  color:#607895;font-size:.88rem;font-weight:750;white-space:nowrap;
+}
+#app .xy-praise-pop{right:clamp(18px,2.4vw,36px);bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+.xy-praise-card{gap:9px}
+.xy-praise-card img{
+  width:132px;height:148px;object-fit:contain;object-position:center;
+  border:0;border-radius:0;background:transparent;box-shadow:none;
+  filter:drop-shadow(0 8px 12px rgba(194,111,151,.22));
+}
+.xy-praise-bubble{
+  background:linear-gradient(135deg,#fff 0%,#fff0f7 100%);
+  border:2px solid #ff91c2;color:#d71970;
+  box-shadow:0 8px 20px rgba(218,83,146,.16);
+  font-size:1.05rem;padding:11px 15px;
+}
+.xy-praise-bubble:after{background:#fff4f9;border-color:#ff91c2}
+@media(max-width:900px){
+ #app .practice-action-dock.xy-dock{left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom,0px));gap:8px;padding:8px 10px}
+ #app .practice-action-dock.xy-dock .btn{min-width:0;flex:1;min-height:46px;padding:10px 12px;font-size:.9rem}
+ #app .practice-action-dock.xy-dock .btn-light{min-width:104px;flex:0 0 auto}
+ #app .xy-key-hint{font-size:.72rem;white-space:normal;text-align:center}
+ .xy-praise-card img{width:94px;height:108px}
+ .xy-praise-bubble{font-size:.9rem;padding:8px 11px}
+}

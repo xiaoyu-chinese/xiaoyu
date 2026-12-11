@@ -112,17 +112,20 @@ function playCorrectChime(){
     });
   }catch(e){}
 }
+function praiseText(streak){
+  const lines=['Giỏi quá!','+1','Đỉnh vậy!','Idol!','Quá dzữ!'];
+  return streak<=5?lines[streak-1]:`Liên hoàn +${streak-1}!`;
+}
 function showXiaoYuPraise(streak){
   const old=document.getElementById('xy-praise-pop');if(old)old.remove();
-  const title=streak>=5?'QUÁ XUẤT SẮC!':streak>=2?'LIÊN HOÀN +'+(streak-1):'CHÍNH XÁC!';
-  const sub=streak>=5?'Bạn đang làm rất tuyệt!':streak>=3?'Giữ vững phong độ nhé!':'XiaoYu tự hào về bạn!';
+  const title=praiseText(streak);
   const pop=document.createElement('div');pop.id='xy-praise-pop';pop.className='xy-praise-pop';
-  pop.innerHTML=`<div class="xy-praise-card"><img src="avatar.png" alt="Linh vật XiaoYu"><div><b>${title}</b><small>${sub}</small></div><span class="xy-praise-spark">✨</span></div>`;
+  pop.innerHTML=`<div class="xy-praise-card"><div class="xy-praise-bubble">${title}</div><img src="rabbit-mascot.png" alt="Thỏ XiaoYu"><span class="xy-praise-spark">✨</span></div>`;
   document.body.appendChild(pop);
-  // Cho phản hồi xuất hiện nhẹ sau khi học sinh nhìn thấy kết quả, tránh che câu hỏi.
-  requestAnimationFrame(()=>setTimeout(()=>pop.classList.add('shown'),180));
-  setTimeout(()=>{pop.classList.add('out');setTimeout(()=>pop.remove(),420);},2100);
+  requestAnimationFrame(()=>setTimeout(()=>pop.classList.add('shown'),560));
+  setTimeout(()=>{pop.classList.add('out');setTimeout(()=>pop.remove(),420);},2300);
 }
+
 function mbar(lv){let h='<span class="mbar">';for(let i=1;i<=5;i++)h+=`<i class="${i<=lv?'f'+lv:''}"></i>`;return h+'</span>';}
 
 /* ---- chuẩn hoá để tự chấm ---- */
@@ -954,6 +957,17 @@ function startTemplatePractice(kind, sourceWords){
   const labels={recognize:'Nhận diện nghĩa',dictation:'Nghe chép chính tả · 听写',pinyin:'Viết pinyin',cloze:'Điền từ vào câu', 'translate-zhvi':'Dịch Trung → Việt','translate-vizh':'Dịch Việt → Trung','sentence-order':'Sắp xếp từ thành câu',compose:'Đặt câu với từ mục tiêu','read-aloud':'Ghi âm và luyện đọc'};
   let index=0,correct=0,completed=0,checked=false,streak=0,mediaRecorder=null,recordedChunks=[],recordingUrl=null,stream=null;
   const cleanupRecording=()=>{try{if(mediaRecorder&&mediaRecorder.state==='recording')mediaRecorder.stop();}catch(e){}try{if(stream)stream.getTracks().forEach(t=>t.stop());}catch(e){}try{if(recordingUrl)URL.revokeObjectURL(recordingUrl);}catch(e){}mediaRecorder=null;stream=null;recordingUrl=null;recordedChunks=[];};
+  // Enter: kiểm tra trước, sau khi hiện phản hồi thì chuyển sang câu kế tiếp.
+  const templateEnter=e=>{
+    if(e.key!=='Enter' || e.isComposing) return;
+    const target=e.target;
+    if(target && target.tagName==='TEXTAREA' && !(e.ctrlKey||e.metaKey)) return;
+    if(target && target.isContentEditable) return;
+    const action=$('#template-check');
+    if(!action || action.disabled) return;
+    e.preventDefault(); action.click();
+  };
+  document.addEventListener('keydown',templateEnter);
   const sentenceTokens=sentence=>{
     try{if(window.Intl&&Intl.Segmenter){const seg=new Intl.Segmenter('zh',{granularity:'word'});const out=[...seg.segment(sentence)].map(x=>x.segment.trim()).filter(x=>x&&!/^[，。！？、,.!?；：]+$/.test(x));if(out.length>1)return out;}}catch(e){}
     return Array.from(sentence).filter(x=>!/[，。！？、,.!?；：]/.test(x));
@@ -961,6 +975,7 @@ function startTemplatePractice(kind, sourceWords){
   function renderItem(){
     cleanupRecording();
     if(index>=take.length){
+      document.removeEventListener('keydown',templateEnter);
       setStudyMode(false);
       shell(`<div class="card"><h2>🎉 Hoàn thành bài luyện</h2><p>Bạn đã hoàn thành ${completed}/${take.length} nhiệm vụ.</p><div class="soft" style="padding:16px;margin:12px 0"><b>Số câu tự chấm đúng: ${correct}</b><p class="muted" style="margin:6px 0 0">Các bài dịch, đặt câu và luyện đọc được tự đối chiếu hoặc tự đánh giá; hệ thống không tự nhận là đã chấm chính xác ngữ nghĩa/phát âm.</p></div><button class="btn" id="back-templates">Quay lại trung tâm luyện tập</button></div>`);
       $('#back-templates').onclick=()=>pagePractice();return;
@@ -975,7 +990,7 @@ function startTemplatePractice(kind, sourceWords){
     if(kind==='sentence-order'){const tokens=sentenceTokens(w.ex||w.hanzi);const scrambled=shuffle(tokens);prompt=`<div class="muted">Sắp xếp các cụm từ theo đúng trật tự để tạo thành câu</div><p class="muted">Nghĩa tham khảo: ${esc(w.exVi||w.vi)}</p><div id="order-pieces" class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${scrambled.map((t,i)=>`<button type="button" class="btn btn-light order-piece" data-piece="${i}" data-value="${esc(t)}">${esc(t)}</button>`).join('')}</div><div style="margin-top:12px"><b>Câu của bạn</b><div id="order-answer" class="ansbox" style="min-height:48px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div><button type="button" class="linklike" id="order-reset">Làm lại</button></div>`;extra='sentence-order';answerLabel='Kiểm tra thứ tự';}
     if(kind==='compose'){prompt=`<div class="muted">Hãy tự viết một câu tiếng Trung mới có sử dụng từ này</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><p>${esc(w.pinyin)} · ${esc(w.vi)}</p><textarea id="template-answer" class="ansbox" rows="3" placeholder="Viết câu của bạn..."></textarea><p class="muted">Bài này cần giáo viên hoặc người học đối chiếu ngữ cảnh; hệ thống không tự động đánh giá đúng/sai.</p>`;extra='compose';answerLabel='Xem câu mẫu tham khảo';}
     if(kind==='read-aloud'){prompt=`<div class="muted">Nghe mẫu, sau đó ghi âm giọng đọc của bạn</div><div style="font-size:1.6rem;font-weight:700;margin:14px 0">${esc(w.ex||w.hanzi)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${audioBtns('ex')}<button type="button" class="btn btn-light" id="read-record">🔴 Bắt đầu ghi âm</button><button type="button" class="btn btn-light" id="read-stop" disabled>⏹ Dừng</button><button type="button" class="btn btn-light" id="read-play" disabled>▶ Nghe bản ghi</button></div><div id="read-status" class="muted" style="margin-top:10px">Cần cho phép trình duyệt sử dụng micro. Bản ghi chỉ phát lại trong lượt luyện này, không tải lên máy chủ.</div><p class="muted">Sau khi nghe lại, tự đánh giá: đã đọc đủ câu, đúng thanh điệu và rõ âm chưa?</p><div class="grid cols2"><button type="button" class="btn btn-light read-rating" data-rating="again">Cần luyện thêm</button><button type="button" class="btn btn-light read-rating" data-rating="ok">Đã đọc tương đối rõ</button></div>`;extra='read-aloud';answerLabel='Hoàn thành lượt đọc';}
-    shell(`<div class="card practice-card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" class="practice-feedback" aria-live="polite"></div></div><div class="practice-action-dock xy-dock"><button type="button" class="btn btn-light" id="template-replay">🔊 Nghe lại</button><button class="btn block" id="template-check">${answerLabel}</button></div>`);
+    shell(`<div class="card practice-card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" class="practice-feedback" aria-live="polite"></div></div><div class="practice-action-dock xy-dock"><button type="button" class="btn btn-light" id="template-replay">🔊 Nghe lại</button><span class="xy-key-hint">↵ Kiểm tra · ↵ Tiếp theo</span><button class="btn xy-check-btn" id="template-check">${answerLabel}</button></div>`);
     setStudyMode(true);
     const replay=$('#template-replay');
     if(replay) replay.onclick=()=>{ if(kind==='read-aloud'||kind==='translate-zhvi'||kind==='sentence-order')playEx(w,false); else playWord(w,false); };
@@ -991,14 +1006,14 @@ function startTemplatePractice(kind, sourceWords){
       play.onclick=()=>{if(recordingUrl){const a=new Audio(recordingUrl);a.play().catch(()=>status.textContent='Không phát được bản ghi trên thiết bị này.');}};
       root.querySelectorAll('.read-rating').forEach(b=>b.onclick=()=>{root.querySelectorAll('.read-rating').forEach(x=>x.classList.remove('on'));b.classList.add('on');});
     }
-    $('#template-exit').onclick=()=>{cleanupRecording();setStudyMode(false);pagePractice();};
+    $('#template-exit').onclick=()=>{document.removeEventListener('keydown',templateEnter);cleanupRecording();setStudyMode(false);pagePractice();};
     let orderSelected=[];
     if(kind==='sentence-order'){
       const paint=()=>{$('#order-answer').innerHTML=orderSelected.map((t,i)=>`<button type="button" class="btn sm" data-remove="${i}">${esc(t)} ×</button>`).join('');root.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{orderSelected.splice(+b.dataset.remove,1);paint();});};
       root.querySelectorAll('.order-piece').forEach(b=>b.onclick=()=>{if(b.disabled)return;b.disabled=true;orderSelected.push(b.dataset.value);paint();});
       $('#order-reset').onclick=()=>{orderSelected=[];root.querySelectorAll('.order-piece').forEach(b=>b.disabled=false);paint();};
     }
-    root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';});
+    root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');});
     $('#template-check').onclick=()=>{
       if(checked){index++;checked=false;renderItem();return;}
       if(extra==='read-aloud'){
@@ -1024,14 +1039,8 @@ function startTemplatePractice(kind, sourceWords){
         else $('#template-feedback').innerHTML=`<div class="opt">${fb}</div>`;
         const el=$('#template-answer');if(el)el.disabled=true;
       }
-      $('#template-check').textContent='Tiếp theo →';
+      $('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');
     };
-    const answerField=$('#template-answer');
-    if(answerField) answerField.addEventListener('keydown',e=>{
-      if(e.key==='Enter' && (!e.shiftKey) && (answerField.tagName!=='TEXTAREA' || e.ctrlKey || e.metaKey)){
-        e.preventDefault();$('#template-check').click();
-      }
-    });
   }
   renderItem();
 }
@@ -1042,16 +1051,31 @@ function startGame(game,scope,lid,opts){
   const noSchedule=!!(opts&&opts.noSchedule);
   const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:(scope==='range'?`${lid}-${opts&&opts.rangeTo}`:scope)),noSchedule,mode:(opts&&opts.mode)||'review'};
   let i=0, tStart=0, streak=0;
+  // Enter: kiểm tra ở lượt đầu; khi nút đổi thành Tiếp theo thì Enter chuyển câu.
+  // Textarea chỉ nhận Ctrl/Cmd+Enter để giữ phím Enter cho xuống dòng.
+  const gameEnter=e=>{
+    if(e.key!=='Enter' || e.isComposing) return;
+    const target=e.target;
+    if(target && target.tagName==='TEXTAREA' && !(e.ctrlKey||e.metaKey)) return;
+    if(target && target.isContentEditable) return;
+    const action=$('#ck');
+    if(!action || action.disabled) return;
+    e.preventDefault();
+    action.click();
+  };
+  document.addEventListener('keydown',gameEnter);
   function celebrate(item, isCorrect){
     if(item && item._celebrated) return;
     if(item) item._celebrated=true;
     if(isCorrect){ streak++; playCorrectChime(); showXiaoYuPraise(streak); }
     else { streak=0; }
+    const badge=document.getElementById('xy-streak');
+    if(badge){ badge.textContent=`🔥 Liên hoàn: ${streak}`; badge.classList.toggle('active',streak>0); }
   }
   function frame(inner){
-    const dock=['listen','pinyin','hanzi'].includes(game)?'<div class="practice-action-dock xy-dock"><button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button><button type="button" class="btn block" id="ck">Kiểm tra</button></div>':'';
+    const dock=['listen','pinyin','hanzi'].includes(game)?'<div class="practice-action-dock xy-dock"><button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button><span class="xy-key-hint">↵ Kiểm tra · ↵ Tiếp theo</span><button type="button" class="btn xy-check-btn" id="ck">Kiểm tra</button></div>':'';
     shell(`<div class="card practice-card">
-      <div class="spread"><span class="pill">${GAME_NAMES[game]} · ${i+1}/${queue.length}</span><button class="linklike" id="x">Thoát</button></div>
+      <div class="xy-game-head"><span class="pill">${GAME_NAMES[game]} · ${i+1}/${queue.length}</span><span class="xy-streak-badge" id="xy-streak">🔥 Liên hoàn: ${streak}</span><button class="linklike" id="x">Thoát</button></div>
       <div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(i/queue.length*100)}%"></i></div>
       ${inner}</div>${dock}`);
     setStudyMode(true);
@@ -1111,7 +1135,6 @@ function startGame(game,scope,lid,opts){
       <div id="fb" class="practice-feedback" style="margin-top:12px" aria-live="polite"></div>`);
     wireAudio(root, w);
     const inp=$('#in'); inp.focus();
-    inp.addEventListener('keydown',e=>{if(e.key==='Enter')check();});
     $('#ck').onclick=check;
     function check(){
       const val=inp.value.trim(); if(!val)return;
@@ -1121,7 +1144,7 @@ function startGame(game,scope,lid,opts){
       $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>
         <div class="muted" style="margin-top:6px">${esc(w.ex||'')} ${w.ex?audioBtns('ex'):''}<br>${esc(w.exVi||'')}</div>`;
       wireAudio($('#fb'), w);
-      $('#ck').textContent='Tiếp theo →';$('#ck').classList.add(ok?'good':'coral');$('#ck').onclick=()=>grade(item, ok?2:0);
+      $('#ck').textContent='Tiếp theo →';$('#ck').classList.remove('good','coral');$('#ck').classList.add('is-next');$('#ck').onclick=()=>grade(item, ok?2:0);
     }
   }
   function typeCard(item,kind){const w=item.w;
@@ -1132,7 +1155,6 @@ function startGame(game,scope,lid,opts){
       <input id="in" class="ansbox" autocomplete="off" autocapitalize="off" placeholder="${kind==='pinyin'?'vd: fuxi':'gõ 汉字'}" style="margin-top:12px">
       <div id="fb" class="practice-feedback" style="margin-top:12px" aria-live="polite"></div>`);
     const inp=$('#in'); inp.focus();
-    inp.addEventListener('keydown',e=>{if(e.key==='Enter')check();});
     $('#ck').onclick=check;
     function check(){
       const val=inp.value.trim(); if(!val)return;
@@ -1140,7 +1162,7 @@ function startGame(game,scope,lid,opts){
       celebrate(item,ok);
       inp.disabled=true;$('#ck').disabled=false;
       $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>`;
-      $('#ck').textContent='Tiếp theo →';$('#ck').classList.add(ok?'good':'coral');$('#ck').onclick=()=>grade(item, ok?2:0);
+      $('#ck').textContent='Tiếp theo →';$('#ck').classList.remove('good','coral');$('#ck').classList.add('is-next');$('#ck').onclick=()=>grade(item, ok?2:0);
     }
   }
   function meanCard(item){const w=item.w;
@@ -1159,6 +1181,7 @@ function startGame(game,scope,lid,opts){
     });
   }
   async function finish(early){
+    document.removeEventListener('keydown',gameEnter);
     setStudyMode(false);
     session.endedAt=now(); session.dur=Math.round((session.endedAt-session.startedAt)/1000); session.week=weekOf(new Date());
     if(session.reviewed) await sessCol(STATE.code,STATE.sid).add(session);
