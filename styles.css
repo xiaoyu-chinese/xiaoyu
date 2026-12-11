@@ -490,3 +490,22 @@ footer{text-align:center;color:#63809c;font-size:12px;padding:0 0 28px}
   .xflow .xstep{flex:1 1 44%}
   .xflow .vi{white-space:normal}
 }
+
+
+/* XiaoYu practice UX: stable feedback area, always-visible next action, mascot praise */
+#app .practice-card{padding-bottom:calc(94px + env(safe-area-inset-bottom,0px))}
+#app .practice-feedback{min-height:82px;display:flex;flex-direction:column;justify-content:flex-start;gap:8px}
+#app .practice-feedback:empty{visibility:hidden}
+#app .practice-action-dock{position:fixed;z-index:80;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(900px,calc(100vw - 28px));padding:10px;background:rgba(255,255,255,.94);border:1px solid rgba(184,220,239,.9);border-radius:18px;box-shadow:0 8px 28px rgba(28,92,132,.2);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#app .practice-action-dock .btn{min-height:54px;font-size:1.05rem}
+#app .practice-card{margin-bottom:28px}
+.xy-praise-pop{position:fixed;z-index:9999;left:50%;top:18%;transform:translate(-50%,-8px) scale(.92);opacity:0;pointer-events:none;animation:xyPraiseIn .28s ease-out forwards}
+.xy-praise-pop.out{animation:xyPraiseOut .3s ease-in forwards}
+.xy-praise-card{display:flex;align-items:center;gap:12px;min-width:260px;padding:12px 18px 12px 12px;border-radius:22px;background:linear-gradient(135deg,#fff,#e9f8ff);border:2px solid #a9ddf3;box-shadow:0 12px 36px rgba(24,111,163,.25);color:#155b82}
+.xy-praise-card img{width:66px;height:66px;object-fit:cover;border-radius:50%;border:3px solid white;box-shadow:0 4px 12px rgba(22,105,150,.2)}
+.xy-praise-card b{display:block;font-family:'Baloo 2',sans-serif;font-size:1.12rem;letter-spacing:.02em}
+.xy-praise-card small{display:block;color:#62849a;font-weight:700;margin-top:2px}
+.xy-praise-spark{font-size:1.5rem;margin-left:auto}
+@keyframes xyPraiseIn{to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes xyPraiseOut{to{opacity:0;transform:translate(-50%,-10px) scale(.94)}}
+@media(max-width:600px){#app .practice-action-dock{width:calc(100vw - 20px);bottom:calc(7px + env(safe-area-inset-bottom,0px));padding:8px}#app .practice-action-dock .btn{min-height:52px}.xy-praise-pop{top:15%}.xy-praise-card{min-width:240px}}
