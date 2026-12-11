@@ -152,7 +152,6 @@ const NAV_GROUPS=[
     {id:'test',    ic:'🧪', t:'Kiểm tra'},
   ]},
   {label:'CÔNG CỤ HỌC TẬP',items:[
-    {id:'review',  ic:'🔁', t:'Ôn tập thông minh'},
     {id:'practice',ic:'🎲', t:'Trung tâm luyện tập'},
     {id:'list',    ic:'📖', t:'Sổ tay từ vựng'},
     {id:'mywords', ic:'⭐', t:'Từ vựng của tôi'},
@@ -192,7 +191,7 @@ function go(r){ ROUTE=r; liveCleanup();
   if(r==='lessons')return pageLesson();
   if(r==='exercise'||r==='sbt')return pageSBT();
   if(r==='test')return pageTest();
-  if(r==='review')return pageReview();
+  if(r==='review'){ PRAC.scope='lesson'; return pagePractice(); }
   if(r==='practice')return pagePractice();
   if(r==='list')return pageList();
   if(r==='mywords')return pageMyWords();
@@ -395,7 +394,7 @@ function pageLesson(id){
     if(s==='ontap'){ const el=document.getElementById('sec-ontap'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
     else if(s==='tumoi'){ reviewPickGame('lesson', STATE.lesson); }
     else if(s==='sbt'){ go('exercise'); }
-    else if(s==='tuchon'){ go('review'); }
+    else if(s==='tuchon'){ go('practice'); }
   });
   maybeOnboard();
 }
@@ -414,7 +413,7 @@ function updateDashStats(){
   set('sc0',dueList().length+' từ');set('sc1',dueOnKey(keyPlus(1))+' từ');set('sc2',dueOnKey(keyPlus(2))+' từ');
   const tip=document.getElementById('tip-txt');
   if(tip){ tip.innerHTML = weak>0
-    ? `Bạn có <b>${weak}</b> từ hay quên. Ôn kỹ ở phần <b>间隔复习</b> hoặc <b>Ôn tập thông minh</b> để củng cố nhé!`
+    ? `Bạn có <b>${weak}</b> từ hay quên. Ôn kỹ trong <b>Trung tâm luyện tập</b> để củng cố nhé!`
     : (due>0?`Có <b>${due}</b> từ đến hạn ôn hôm nay. Hoàn thành lượt ôn để giữ tiến độ nhé!`:`Tuyệt vời! Hôm nay không còn từ đến hạn. Học <b>今日新词</b> để tiến xa hơn nhé!`); }
 }
 function renderDashCard(){
@@ -730,7 +729,7 @@ function pageHome(){
     </div>`);
   $('#rev').onclick=()=> dueList().length?startGame('flash','due',null):toast('Chưa có từ đến hạn — học bài mới nhé!');
   $('#learn').onclick=()=>go('list');
-  root.querySelectorAll('[data-les]').forEach(b=>b.onclick=()=>{ROUTE='review';reviewPickGame('lesson',b.dataset.les);});
+  root.querySelectorAll('[data-les]').forEach(b=>b.onclick=()=>{PRAC.lid=b.dataset.les;PRAC.scope='lesson';go('practice');});
 }
 
 /* ================= LIST TỪ VỰNG ================= */
@@ -1222,10 +1221,10 @@ function pageSBT(){
   shell(`<div class="card center">
     <div class="big">📝</div><h2 style="margin-top:6px">Bài tập Sách bài tập</h2>
     <p class="muted" style="margin-top:8px">Phần chữa bài tập 6 bài (tự động chấm, hiện đáp án & điểm) đang được cô cập nhật.</p>
-    <p class="muted">Trong lúc chờ, hãy luyện thật chắc từ vựng ở mục <b>Ôn từ vựng</b> nhé! 💪</p>
+    <p class="muted">Trong lúc chờ, hãy luyện tập tại <b>Trung tâm luyện tập</b> nhé! 💪</p>
     <button class="btn" id="go" style="margin-top:14px">🎮 Qua ôn từ vựng</button>
   </div>`);
-  $('#go').onclick=()=>go('review');
+  $('#go').onclick=()=>go('practice');
 }
 
 /* ================= TỔNG QUAN ================= */
