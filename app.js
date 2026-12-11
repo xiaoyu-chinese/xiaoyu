@@ -50,8 +50,8 @@ const resCol=(c,s)=>stuRef(c,s).collection('results');
 const liveRef=c=>clsRef(c).collection('live').doc('room');
 const partsCol=c=>liveRef(c).collection('participants');
 const turnsCol=c=>liveRef(c).collection('turns');
-// === Cầu nối AI (Cloudflare Worker). Dán URL Worker vào đây để bật giọng AI + ghi âm + chấm AI ===
-let AI_BASE="https://xiaoyu-ai.tvtt8888.workers.dev";
+// === Cầu nối AI (Cloudflare Worker): giọng đọc Gemini TTS + chấm AI. Cùng worker xiaoyu-grade (đã có GEMINI_API_KEY). ===
+let AI_BASE="https://xiaoyu-grade.tvtt8888.workers.dev";
 
 /* ---- lịch lặp lại ngắt quãng (SM-2 rút gọn) + mức thành thạo chung ---- */
 function schedule(card,grade){
@@ -70,6 +70,33 @@ function schedule(card,grade){
 }
 const isDue=card=> card && (!card.due || card.due<=todayKey());
 const masteryOf=wid=>{const c=CARDS[wid];return c?(c.mastery||0):0;};
+
+/* ---- Audio từ vựng: ưu tiên file ghi sẵn theo ID (Audio/words/<id>.mp3, Audio/ex/<id>.mp3);
+        nếu chưa có file thì đọc bằng giọng trình duyệt. Tốc độ chậm = playbackRate/0.6. ---- */
+// Giọng tự động từ Gemini TTS (qua worker, có cache). Lỗi -> tự rơi về giọng trình duyệt.
+function wordAudioUrl(w){ return AI_BASE.replace(/\/$/,'')+'/tts?text='+encodeURIComponent(w.hanzi); }
+function exAudioUrl(w){ return AI_BASE.replace(/\/$/,'')+'/tts?text='+encodeURIComponent(w.ex||''); }
+function playSmartAudio(url, fallbackText, slow){
+  try{ if(STATE._fcAudio) STATE._fcAudio.pause(); }catch(e){}
+  try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){}
+  const a=new Audio(url);
+  try{ a.preservesPitch=true; a.mozPreservesPitch=true; a.webkitPreservesPitch=true; }catch(e){}
+  a.playbackRate = slow?0.6:1;
+  STATE._fcAudio=a;
+  const fb=()=>{ try{speakZh(fallbackText, slow?0.6:0.95);}catch(e){} };
+  a.addEventListener('error', fb, {once:true});
+  a.play().catch(fb);
+}
+function playWord(w, slow){ if(w&&w.hanzi) playSmartAudio(wordAudioUrl(w), w.hanzi, slow); }
+function playEx(w, slow){ if(w&&w.ex) playSmartAudio(exAudioUrl(w), w.ex, slow); }
+// Cụm 2 nút loa (thường + chậm). which='w' (đọc từ) hoặc 'ex' (đọc câu ví dụ).
+function audioBtns(which){
+  const b='display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;border:1px solid #cfe0f2;background:#eff6ff;cursor:pointer;font-size:.95rem;line-height:1;padding:0';
+  return `<span class="fc-au" style="display:inline-flex;gap:6px;vertical-align:middle">`+
+    `<button type="button" data-au="${which}" data-slow="0" title="Nghe" style="${b}">🔊</button>`+
+    `<button type="button" data-au="${which}" data-slow="1" title="Nghe chậm" style="${b}">🐢</button></span>`;
+}
+function wireAudio(scope, w){ (scope||root).querySelectorAll('[data-au]').forEach(bt=>bt.onclick=(e)=>{ e.stopPropagation(); const slow=bt.dataset.slow==='1'; if(bt.dataset.au==='w') playWord(w,slow); else playEx(w,slow); }); }
 function mbar(lv){let h='<span class="mbar">';for(let i=1;i<=5;i++)h+=`<i class="${i<=lv?'f'+lv:''}"></i>`;return h+'</span>';}
 
 /* ---- chuẩn hoá để tự chấm ---- */
@@ -105,7 +132,7 @@ const NAV_GROUPS=[
 ];
 function xtopbar(){return `<div class="xtop">
   <a class="xbrand" href="#" data-r="home"><img src="avatar.png" alt="XiaoYu"><div><b>XiaoYu Chinese</b><small>Học tiếng Trung – Vững tương lai</small></div></a>
-  <div class="xtop-r"><div class="xbell">🔔</div><img class="xava" src="avatar.png" alt="Avatar"></div>
+  <div class="xtop-r"><button class="xbell" data-r="_help" title="Hướng dẫn sử dụng" style="border:none;background:none;cursor:pointer;font-size:1.1rem">❔</button><div class="xbell">🔔</div><img class="xava" src="avatar.png" alt="Avatar"></div>
 </div>`;}
 function xcourse(){const cid=esc(STATE.courseId||'HSK3');
   return `<div class="xcourse" style="background-image:url(hsk3.jpg)"><span class="xtag">KHÓA HỌC ${cid}</span><h2>${cid}</h2><small>Tự tin nói – Hiểu sâu hơn</small></div>`;}
@@ -125,6 +152,7 @@ function shell(inner,rail){
   root.querySelectorAll('[data-r]').forEach(b=>b.onclick=e=>{e.preventDefault();
     const r=b.dataset.r;
     if(r==='_out'){liveCleanup();STATE.sid=null;STATE.role=null;ME=null;CARDS={};viewLanding();return;}
+    if(r==='_help'){ showOnboarding(true); return; }
     go(r);
   });
 }
@@ -144,18 +172,97 @@ function go(r){ ROUTE=r; liveCleanup();
 /* ---- phân loại trạng thái từ cho donut / ô thống kê ---- */
 function isWeakCard(c){return c&&((c.wrong||0)>(c.correct||0));}
 function vocabStates(){
-  let g=0,b=0,a=0,wt=0;        // nắm vững / đang học / cần củng cố / chờ ôn
+  // Chưa học (wt) · Đang ghi nhớ (b) · Cần củng cố (a) · Đã ghi nhớ ổn định (g)
+  let g=0,b=0,a=0,wt=0;
   ALLWORDS.forEach(w=>{const c=CARDS[w.id];
-    if(!c){wt++;return;}
-    if((c.mastery||0)>=5)g++;
-    else if(isWeakCard(c))a++;
-    else if((c.mastery||0)>=1)b++;
-    else wt++;
+    if(!c){wt++;return;}             // chưa có thẻ = CHƯA HỌC
+    if((c.mastery||0)>=5)g++;        // đã ghi nhớ ổn định
+    else if(isWeakCard(c))a++;       // cần củng cố (sai nhiều hơn đúng)
+    else b++;                        // đã học, đang ghi nhớ (mastery 0–4, chưa weak)
   });
   return {g,b,a,wt,total:ALLWORDS.length};
 }
 function dueOnKey(k){return ALLWORDS.filter(w=>{const c=CARDS[w.id];return c&&c.due===k;}).length;}
 function keyPlus(n){const d=new Date();d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
+
+/* ================= ONBOARDING — hướng dẫn lần đầu (mục 4) ================= */
+function markOnboarded(){
+  try{ lsSet('onboarded_'+STATE.sid, true); }catch(e){}
+  if(ME) ME.onboarded=true;
+  try{ if(FB_OK&&STATE.sid) stuRef(STATE.code,STATE.sid).update({onboarded:true}); }catch(e){}
+}
+function maybeOnboard(){
+  if(STATE._onboardChecked) return; STATE._onboardChecked=true;
+  const done = (ME&&ME.onboarded) || lsGet('onboarded_'+STATE.sid,false);
+  if(!done) setTimeout(()=>showOnboarding(false), 400);
+}
+let OB={i:0,flipped:false};
+function obSampleWord(){ return ALLWORDS[0]||{id:'x',hanzi:'你好',pinyin:'nǐ hǎo',pos:'',vi:'xin chào',ex:'',exVi:''}; }
+function onboardSteps(){ return [
+  {ic:'👋', t:'Chào mừng đến XiaoYu Chinese', h:`<p style="line-height:1.7">Đây là công cụ giúp bạn <b>học từ mới, luyện nhiều kỹ năng, ôn tập ngắt quãng</b> và theo dõi những từ còn yếu. Mỗi hoạt động đều được ghi lại để bạn và cô giáo thấy được tiến bộ.</p>`},
+  {ic:'🧭', t:'Các khu vực chính', h:`<ul style="line-height:1.85;margin:0;padding-left:18px">
+     <li><b>Danh sách bài học</b> — trang chính, tiến độ & ôn tập</li>
+     <li><b>Sổ tay từ vựng</b> — xem và tra cứu từ</li>
+     <li><b>Ôn từ vựng</b> — các kiểu ôn: thẻ lật, nghe, gõ chữ…</li>
+     <li><b>Bài tập SBT</b> — bài tập sách, chấm tự động</li>
+     <li><b>Lớp học trực tuyến</b> — vào phòng học cùng cô</li>
+     <li><b>Thống kê & Tổng quan</b> — xem tiến bộ của bạn</li></ul>`},
+  {ic:'🔁', t:'Quy trình học mỗi ngày', h:`<ol style="line-height:1.85;margin:0;padding-left:20px">
+     <li><b>间隔复习</b> — ôn lại từ cũ (theo lịch cá nhân)</li>
+     <li><b>今日新词</b> — học từ mới của bài</li>
+     <li><b>SBT练习</b> — làm bài tập sách</li>
+     <li><b>自由练习</b> — luyện tập tự chọn thêm</li></ol>
+     <p class="muted" style="margin-top:8px;font-size:.88rem">Mẹo: 4 bước này ở ngay đầu trang chính, bấm vào là nhảy tới mục đó.</p>`},
+  {sample:true, ic:'📇', t:'Thử một thẻ từ vựng', h:''},
+  {ic:'🚀', t:'Sẵn sàng rồi!', h:`<p style="line-height:1.7">Bạn đã nắm cách dùng cơ bản. Hãy bắt đầu từ <b>间隔复习</b> hoặc học <b>今日新词</b> nhé. Có thể mở lại hướng dẫn này bất cứ lúc nào ở nút <b>❔</b> trên thanh trên cùng.</p>`}
+];}
+function obSampleHtml(){
+  const w=obSampleWord();
+  if(!OB.flipped){
+    return `<div style="text-align:center;border:1px dashed #cfdaeb;border-radius:14px;padding:18px 10px">
+      <div style="font-size:2.6rem;font-weight:800;font-family:'Baloo 2',sans-serif">${esc(w.hanzi)}</div>
+      <div style="margin:10px 0">${audioBtns('w')}</div>
+      <button id="ob-flip" style="margin-top:4px;padding:8px 16px;border-radius:10px;border:1px solid #2f6fd6;color:#2f6fd6;background:#eff6ff;cursor:pointer">Lật thẻ xem đáp án 👆</button>
+    </div>`;
+  }
+  return `<div style="text-align:center;border:1px solid #bfe0cf;border-radius:14px;padding:16px 10px;background:#f3fbf6">
+    <div style="font-size:1.9rem;font-weight:800;font-family:'Baloo 2',sans-serif">${esc(w.hanzi)} ${audioBtns('w')}</div>
+    <div style="font-size:1.08rem;font-weight:700;color:#1b6fb3;margin-top:6px">${esc(w.pinyin)} · ${esc(POS_FULL[w.pos]||w.pos||'')}</div>
+    <div style="font-size:1.04rem;margin:4px 0">${esc(w.vi)}</div>
+    <div class="muted" style="font-size:.9rem;margin-top:6px">${esc(w.ex||'')} ${w.ex?audioBtns('ex'):''}<br>${esc(w.exVi||'')}</div>
+  </div>`;
+}
+function obWireSample(){
+  const w=obSampleWord();
+  wireAudio(document.getElementById('ob-body'), w);
+  const f=document.getElementById('ob-flip'); if(f)f.onclick=()=>{ OB.flipped=true; const b=document.getElementById('ob-body'); if(b){b.innerHTML=obSampleHtml(); obWireSample();} };
+}
+function showOnboarding(reopen){ OB={i:0,flipped:false,reopen:!!reopen}; renderOnboard(); }
+function renderOnboard(){
+  const steps=onboardSteps(); const s=steps[OB.i]; const last=OB.i===steps.length-1;
+  const old=document.getElementById('ob-ov'); if(old)old.remove();
+  const ov=document.createElement('div'); ov.id='ob-ov';
+  ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(20,30,50,.55);display:flex;align-items:center;justify-content:center;padding:18px';
+  const dots=steps.map((_,k)=>`<i style="width:8px;height:8px;border-radius:50%;background:${k===OB.i?'#2f6fd6':'#cfdaeb'};display:inline-block;margin:0 3px"></i>`).join('');
+  ov.innerHTML=`<div style="background:#fff;border-radius:18px;max-width:440px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(20,30,60,.3);font-family:inherit;max-height:90vh;overflow:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div style="font-size:1.7rem">${s.ic}</div>
+      <button id="ob-skip" style="border:none;background:none;color:#8a98ad;cursor:pointer;font-size:.9rem">Bỏ qua ✕</button>
+    </div>
+    <h2 style="margin:8px 0 10px;font-size:1.22rem">${esc(s.t)}</h2>
+    <div id="ob-body" style="font-size:.96rem;color:#394b63">${s.sample?obSampleHtml():s.h}</div>
+    <div style="text-align:center;margin:16px 0 12px">${dots}</div>
+    <div style="display:flex;gap:10px">
+      <button id="ob-back" style="flex:1;padding:11px;border-radius:11px;border:1px solid #d5e0ee;background:#fff;cursor:pointer;${OB.i===0?'visibility:hidden':''}">← Quay lại</button>
+      <button id="ob-next" style="flex:2;padding:11px;border-radius:11px;border:none;background:#2f6fd6;color:#fff;font-weight:700;cursor:pointer">${last?'Hoàn thành ✓':'Tiếp theo →'}</button>
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  if(s.sample) obWireSample();
+  document.getElementById('ob-skip').onclick=()=>{ markOnboarded(); ov.remove(); };
+  document.getElementById('ob-back').onclick=()=>{ if(OB.i>0){OB.i--;OB.flipped=false;renderOnboard();} };
+  document.getElementById('ob-next').onclick=()=>{ if(last){ markOnboarded(); ov.remove(); } else { OB.i++; OB.flipped=false; renderOnboard(); } };
+}
 
 /* ================= DANH SÁCH BÀI HỌC = DASHBOARD ================= */
 function dueList(){return ALLWORDS.filter(w=>{const c=CARDS[w.id];return c&&isDue(c);});}
@@ -205,7 +312,7 @@ function pageLesson(id){
         <div class="xsc c-blue"><div class="si">🗂️</div><div><b id="st-today">0</b><span>từ trong lượt ôn</span></div></div>
         <div class="xsc c-green"><div class="si">🎯</div><div><b id="st-due">0</b><span>từ đến hạn ôn</span></div></div>
         <div class="xsc c-amber"><div class="si">⚠️</div><div><b id="st-weak">0</b><span>từ cần củng cố</span></div></div>
-        <div class="xsc c-grey"><div class="si">🗓️</div><div><b id="st-wait">0</b><span>từ đang chờ ôn</span></div></div>
+        <div class="xsc c-grey"><div class="si">🆕</div><div><b id="st-wait">0</b><span>từ chưa học</span></div></div>
       </div>
       <div class="xfc" id="dash-fc"></div>
     </div>`;
@@ -230,10 +337,10 @@ function pageLesson(id){
           <circle id="dw" cx="21" cy="21" r="15.9" fill="none" stroke="#b9c7d6" stroke-width="5" stroke-dasharray="0 100" stroke-dashoffset="25" stroke-linecap="round"></circle>
         </svg><div class="ctr"><b id="d-total">0</b><span>Từ vựng</span></div></div>
         <div class="xlegend">
-          <div class="lg"><span class="dot" style="background:#23b386"></span>Đã nắm vững <b id="lg-g">0</b><small id="lg-gp">0%</small></div>
-          <div class="lg"><span class="dot" style="background:#2f9fd6"></span>Đang học <b id="lg-b">0</b><small id="lg-bp">0%</small></div>
+          <div class="lg"><span class="dot" style="background:#23b386"></span>Đã ghi nhớ ổn định <b id="lg-g">0</b><small id="lg-gp">0%</small></div>
+          <div class="lg"><span class="dot" style="background:#2f9fd6"></span>Đang ghi nhớ <b id="lg-b">0</b><small id="lg-bp">0%</small></div>
           <div class="lg"><span class="dot" style="background:#f0a500"></span>Cần củng cố <b id="lg-a">0</b><small id="lg-ap">0%</small></div>
-          <div class="lg"><span class="dot" style="background:#b9c7d6"></span>Đang chờ ôn <b id="lg-w">0</b><small id="lg-wp">0%</small></div>
+          <div class="lg"><span class="dot" style="background:#b9c7d6"></span>Chưa học <b id="lg-w">0</b><small id="lg-wp">0%</small></div>
         </div>
       </div>
     </div>
@@ -258,6 +365,7 @@ function pageLesson(id){
     else if(s==='sbt'){ go('exercise'); }
     else if(s==='tuchon'){ go('review'); }
   });
+  maybeOnboard();
 }
 function updateDashStats(){
   const s=vocabStates(); const due=dueList().length; const weak=s.a;
@@ -285,9 +393,9 @@ function renderDashCard(){
       ? `<div class="xfc-done"><div class="big">${acc>=80?'🎉':'💪'}</div><h3>Hoàn thành lượt ôn!</h3>
           <p class="muted">Đã ôn <b>${n}</b> từ · đúng ngay <b>${acc}%</b></p>
           <button class="xbtn primary" id="fc-more">🔁 Ôn thêm lượt nữa</button></div>`
-      : `<div class="xfc-done"><div class="big">☀️</div><h3>Hôm nay không có từ đến hạn</h3>
-          <p class="muted">Giỏi lắm! Qua <b>Ôn tập thông minh</b> để ôn thêm, hoặc học từ mới của bài.</p>
-          <button class="xbtn primary" id="fc-more">🔁 Ôn lại toàn bộ</button></div>`;
+      : `<div class="xfc-done"><div class="big">☀️</div><h3>Hôm nay không có từ đến hạn ôn</h3>
+          <p class="muted">Hàng đợi ôn ngắt quãng đang trống — chưa từ nào tới lịch kiểm tra lại. Bạn có thể <b>học từ mới</b> của bài, hoặc luyện thêm tuỳ chọn (không ảnh hưởng lịch ôn chính).</p>
+          <button class="xbtn primary" id="fc-more">✨ Luyện tập thêm</button></div>`;
     const m=document.getElementById('fc-more'); if(m)m.onclick=()=>{DASH={queue:shuffle((dueList().length?dueList():ALLWORDS).slice()).slice(0,15),i:0,wrong:false,session:{startedAt:now(),game:'review_dash',reviewed:0,correct:0,wrong:0,scope:'due'}};renderDashCard();updateDashStats();};
     return;
   }
@@ -301,12 +409,13 @@ function renderDashCard(){
     <div class="xfc-body">
       <div class="xfc-word">
         <div class="zh">${esc(w.hanzi)}</div>
+        <div style="margin:6px 0 2px">${audioBtns('w')}</div>
         <div class="hint" id="fc-hint">Chọn nghĩa đúng để xem phiên âm &amp; ví dụ</div>
         <div id="fc-detail" hidden>
           <div class="py">${esc(w.pinyin)}</div>
           <div><span class="pos">${esc(POS_FULL[w.pos]||w.pos||'')}</span></div>
           <div class="mean">${esc(w.vi)}</div>
-          <div class="ex"><span class="lbl">例句</span><span class="zhs">${esc(w.ex||'')}</span><span class="vis">${esc(w.exVi||'')}</span></div>
+          <div class="ex"><span class="lbl">例句</span><span class="zhs">${esc(w.ex||'')}</span> ${w.ex?audioBtns('ex'):''}<span class="vis">${esc(w.exVi||'')}</span></div>
         </div>
       </div>
       <div class="xopts"><div class="ohd">Chọn nghĩa phù hợp</div><div id="fc-opts">
@@ -318,6 +427,7 @@ function renderDashCard(){
       <button class="xbtn ghost" id="fc-skip">🕒 Bỏ qua, ôn sau</button>
       <button class="xbtn primary" id="fc-next" disabled>Tiếp theo ›</button>
     </div>`;
+  wireAudio(box, w);
   root.querySelectorAll('#fc-opts .xopt').forEach(btn=>btn.onclick=()=>dashPick(btn,btn.dataset.v,item));
   document.getElementById('fc-skip').onclick=()=>{ const c=getCard(w); c.due=keyPlus(1); saveCard(c); DASH.i++; renderDashCard(); updateDashStats(); };
   document.getElementById('fc-next').onclick=()=>{ DASH.i++; renderDashCard(); updateDashStats(); };
@@ -641,7 +751,8 @@ function pageReview(){
     <div class="card">
       <h3>Chọn kiểu chơi</h3>
       <div class="grid cols2" style="margin-top:12px">
-        <div class="gamecard" data-g="flash"><div class="gi">📇</div><b>Thẻ lật</b><small>Xem Hán → tự nhớ nghĩa</small></div>
+        <div class="gamecard" data-g="flash"><div class="gi">📇</div><b>Thẻ lật (A)</b><small>Nhìn Hán, nghe âm → nhớ nghĩa</small></div>
+        <div class="gamecard" data-g="listen"><div class="gi">🎧</div><b>Nghe → gõ chữ (B)</b><small>Nghe âm, ẩn Hán → gõ 汉字</small></div>
         <div class="gamecard" data-g="pinyin"><div class="gi">🔤</div><b>Gõ pinyin</b><small>Nhìn Hán, gõ pinyin</small></div>
         <div class="gamecard" data-g="hanzi"><div class="gi">✍️</div><b>Gõ chữ Hán</b><small>Nghe nghĩa, gõ 汉字</small></div>
         <div class="gamecard" data-g="mean"><div class="gi">🎯</div><b>Chọn nghĩa</b><small>Trắc nghiệm nghĩa tiếng Việt</small></div>
@@ -667,7 +778,7 @@ function buildQueue(scope,lid){
   for(let i=words.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[words[i],words[j]]=[words[j],words[i]];}
   return words.map(w=>({w, card: CARDS[w.id]||{wid:w.id,lessonId:w.lessonId,reps:0,ease:2.3,interval:0,due:'',correct:0,wrong:0,seen:0,mastery:0}}));
 }
-const GAME_NAMES={flash:'Thẻ lật',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',mean:'Chọn nghĩa'};
+const GAME_NAMES={flash:'Thẻ lật',listen:'Nghe → gõ chữ',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',mean:'Chọn nghĩa'};
 
 function startGame(game,scope,lid){
   const queue=buildQueue(scope,lid);
@@ -691,21 +802,50 @@ function startGame(game,scope,lid){
     if(i>=queue.length) return finish(false);
     const item=queue[i], w=item.w; tStart=Date.now();
     if(game==='flash') return flashCard(item);
+    if(game==='listen') return listenCard(item);
     if(game==='pinyin') return typeCard(item,'pinyin');
     if(game==='hanzi') return typeCard(item,'hanzi');
     if(game==='mean') return meanCard(item);
   }
   function flashCard(item){const w=item.w;
-    frame(`<div class="flash" id="fc"><div class="hz">${esc(w.hanzi)}</div><p class="muted" id="hint">Chạm để xem đáp án 👆</p></div>
+    frame(`<div class="flash" id="fc"><div class="hz">${esc(w.hanzi)}</div>
+        <div style="margin-top:8px">${audioBtns('w')}</div>
+        <p class="muted" id="hint">Nghe &amp; nhớ nghĩa — chạm để xem đáp án 👆</p></div>
       <div id="ans" hidden class="center" style="margin-top:14px">
-        <div style="font-size:1.25rem;font-weight:800;color:var(--brand-d)">${esc(w.pinyin)} <span class="vpos">${esc(w.pos)}</span></div>
+        <div style="font-size:1.25rem;font-weight:800;color:var(--brand-d)">${esc(w.pinyin)} <span class="vpos">${esc(POS_FULL[w.pos]||w.pos||'')}</span></div>
         <div style="font-size:1.2rem;margin:4px 0">${esc(w.vi)}</div>
-        <div class="muted" style="margin-top:6px">${esc(w.ex)}<br>${esc(w.exVi)}</div>
+        <div class="muted" style="margin-top:6px">${esc(w.ex)} ${w.ex?audioBtns('ex'):''}<br>${esc(w.exVi)}</div>
         <div class="row" style="justify-content:center;margin-top:18px">
           <button class="btn bad" data-g="0">Quên</button><button class="btn warn" data-g="1">Mơ hồ</button><button class="btn good" data-g="2">Nhớ</button></div>
       </div>`);
-    $('#fc').onclick=()=>{const h=$('#hint');if(h)h.remove();$('#ans').hidden=false;};
+    wireAudio(root, w);
+    $('#fc').onclick=(e)=>{ if(e.target.closest('[data-au]'))return; const h=$('#hint');if(h)h.remove();$('#ans').hidden=false; };
     root.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>grade(item,+b.dataset.g));
+  }
+  function listenCard(item){const w=item.w;
+    frame(`<div class="center" style="padding:10px 0 4px">
+        <div style="font-size:2.4rem">🎧</div>
+        <p class="muted">Nghe rồi gõ lại chữ Hán 汉字</p>
+        <div>${audioBtns('w')}</div>
+      </div>
+      <input id="in" class="ansbox" autocomplete="off" autocapitalize="off" placeholder="gõ 汉字" style="margin-top:12px">
+      <button class="btn block" id="ck" style="margin-top:12px">Kiểm tra</button>
+      <div id="fb" style="margin-top:12px"></div>`);
+    wireAudio(root, w);
+    setTimeout(()=>playWord(w,false), 250);
+    const inp=$('#in'); inp.focus();
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')check();});
+    $('#ck').onclick=check;
+    function check(){
+      const val=inp.value.trim(); if(!val)return;
+      const ok=normHan(val)===normHan(w.hanzi);
+      inp.disabled=true;$('#ck').disabled=true;
+      $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>
+        <div class="muted" style="margin-top:6px">${esc(w.ex||'')} ${w.ex?audioBtns('ex'):''}<br>${esc(w.exVi||'')}</div>
+        <button class="btn block ${ok?'good':'coral'}" id="nx" style="margin-top:10px">Tiếp →</button>`;
+      wireAudio($('#fb'), w);
+      $('#nx').onclick=()=>grade(item, ok?2:0);
+    }
   }
   function typeCard(item,kind){const w=item.w;
     const prompt = kind==='pinyin'
