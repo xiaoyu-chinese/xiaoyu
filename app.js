@@ -1104,7 +1104,7 @@ function startGame(game,scope,lid,opts){
     const ms=Date.now()-tStart;
     if(!item._celebrated) celebrate(item,g===2);
     const nextItem=queue[i+1];
-    if(game!=='pinyin' && nextItem && nextItem.w && !nextItem._autoPlayed){ nextItem._autoPlayed=true; playWord(nextItem.w,false); }
+    if(!['pinyin','hanzi'].includes(game) && nextItem && nextItem.w && !nextItem._autoPlayed){ nextItem._autoPlayed=true; playWord(nextItem.w,false); }
     if(noSchedule){
       // Luyện tập thêm: KHÔNG tạo/đổi lịch ôn ngắt quãng. Chỉ cập nhật đúng/sai nếu thẻ đã tồn tại.
       const c=CARDS[item.w.id];
@@ -1121,7 +1121,7 @@ function startGame(game,scope,lid,opts){
   function step(){
     if(i>=queue.length) return finish(false);
     const item=queue[i], w=item.w; tStart=Date.now();
-    if(game!=='pinyin' && !item._autoPlayed){ item._autoPlayed=true; playWord(w,false); }
+    if(!['pinyin','hanzi'].includes(game) && !item._autoPlayed){ item._autoPlayed=true; playWord(w,false); }
     if(game==='flash') return flashCard(item);
     if(game==='listen') return listenCard(item);
     if(game==='pinyin') return typeCard(item,'pinyin');
@@ -1168,7 +1168,7 @@ function startGame(game,scope,lid,opts){
   function typeCard(item,kind){const w=item.w;
     const prompt = kind==='pinyin'
       ? `<div class="hz">${esc(w.hanzi)}</div><p class="muted">Gõ pinyin (có hoặc không dấu đều được)</p>`
-      : `<div style="font-size:1.4rem;font-weight:800">${esc(w.vi)}</div><p class="muted">${esc(w.pinyin)} — gõ chữ Hán 汉字</p>`;
+      : `<div style="font-size:1.4rem;font-weight:800">${esc(w.vi)}</div><p class="muted">Gõ chữ Hán 汉字</p>`;
     frame(`<div class="center" style="padding:10px 0 4px">${prompt}</div>
       <input id="in" class="ansbox" autocomplete="off" autocapitalize="off" placeholder="${kind==='pinyin'?'vd: fuxi':'gõ 汉字'}" style="margin-top:12px">
       <div id="fb" class="practice-feedback" style="margin-top:12px" aria-live="polite"></div>`);
