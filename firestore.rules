@@ -36,6 +36,11 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/classes/$(code)).data.teacherUid == request.auth.uid;
       }
 
+      function isClassStudent() {
+        return signedIn()
+          && exists(/databases/$(database)/documents/classes/$(code)/students/$(request.auth.uid));
+      }
+
       // Dữ liệu học tập của học viên (keyed theo uid)
       match /students/{uid} {
         allow read, create, update:
@@ -58,6 +63,20 @@ service cloud.firestore {
       match /tests/{tid} {
         allow read:  if signedIn();
         allow write: if isClassTeacher() || isOwner();
+      }
+
+      // Ngân hàng câu hỏi: giáo viên/owner quản lý; học viên chỉ đọc câu đã phát hành.
+      match /questionBank/{questionId} {
+        allow read: if isClassTeacher() || isOwner()
+                    || (isClassStudent() && resource.data.status == 'published');
+        allow create, update, delete: if isClassTeacher() || isOwner();
+      }
+
+      // Thiết lập hiển thị/audio theo từng dạng luyện tập.
+      // Học viên trong lớp được đọc; chỉ giáo viên lớp hoặc owner được thay đổi.
+      match /practiceSettings/{settingId} {
+        allow read: if isClassTeacher() || isClassStudent() || isOwner();
+        allow create, update, delete: if isClassTeacher() || isOwner();
       }
     }
   }

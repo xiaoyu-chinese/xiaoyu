@@ -50,8 +50,16 @@ const bankCol=c=>clsRef(c).collection('questionBank');
 const practiceSettingsRef=c=>clsRef(c).collection('practiceSettings').doc('config');
 const PRACTICE_TYPES=[['mean','Chọn nghĩa'],['flash','Thẻ lật'],['listen','Nghe → gõ chữ'],['hanzi','Gõ chữ Hán'],['pinyin','Gõ pinyin'],['dictation','Nghe chép chính tả'],['translate-zhvi','Dịch Trung → Việt'],['translate-vizh','Dịch Việt → Trung'],['cloze','Điền từ vào câu'],['sentence-order','Sắp xếp từ thành câu'],['compose','Đặt câu'],['read-aloud','Luyện đọc'],['recognize','Nhận diện nghĩa']];
 const DEFAULT_PRACTICE_SETTING={showHanzi:true,showPinyin:true,showMeaning:true,showExample:true,audio:true,autoPlay:false,slowAudio:true};
+const PRACTICE_TYPE_DEFAULTS={
+  hanzi:{showHanzi:false,showPinyin:false,showMeaning:true,audio:false,autoPlay:false},
+  listen:{showHanzi:false,showPinyin:false,showMeaning:false,audio:true,autoPlay:false},
+  dictation:{showHanzi:false,showPinyin:false,showMeaning:false,audio:true,autoPlay:false},
+  pinyin:{showHanzi:true,showPinyin:false,showMeaning:false,audio:false,autoPlay:false},
+  flash:{showHanzi:true,showPinyin:true,showMeaning:true,audio:true,autoPlay:false},
+  mean:{showHanzi:true,showPinyin:true,showMeaning:false,audio:false,autoPlay:false}
+};
 let PRACTICE_SETTINGS={}; let ACTIVE_PRACTICE_TYPE=null;
-function practiceSetting(type){return {...DEFAULT_PRACTICE_SETTING,...(PRACTICE_SETTINGS[type]||{})};}
+function practiceSetting(type){return {...DEFAULT_PRACTICE_SETTING,...(PRACTICE_TYPE_DEFAULTS[type]||{}),...(PRACTICE_SETTINGS[type]||{})};}
 function answerWordBlock(w){return `<div class="soft" style="padding:12px;margin-top:10px"><div style="font-size:1.35rem;font-weight:800">${esc(w.hanzi||'')}</div><div><b>${esc(w.pinyin||'')}</b></div><div>${esc(w.vi||'')}</div>${w.ex?`<p style="margin:8px 0 2px">${esc(w.ex)}</p>`:''}${w.exVi?`<div class="muted">${esc(w.exVi)}</div>`:''}</div>`;}
 
 const resCol=(c,s)=>stuRef(c,s).collection('results');
@@ -855,21 +863,28 @@ let PRAC={scope:'lesson', lid:null, from:null, to:null};
 function lessonNumber(id){ const m=String(id||'').match(/^L(\d+)$/); return m?Number(m[1]):0; }
 async function runPublishedBankQuestion(q){
   const type=q.type||'';
+  const practiceKey=({translate_zh_vi:'translate-zhvi',translate_vi_zh:'translate-vizh',sentence_order:'sentence-order',compose_sentence:'compose',read_aloud:'read-aloud'})[type]||type;
+  const cfg=practiceSetting(practiceKey);
   const title=({dictation:'Nghe chép chính tả',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc'})[type]||'Bài tập';
   const prompt=q.prompt||q.targetText||'';
   const answerRef=q.referenceAnswer||q.targetText||'';
+  const linkedWord=(q.wordIds||[]).map(id=>WORDMAP[id]).find(Boolean)||ALLWORDS.find(w=>w.hanzi===q.targetText)||null;
+  const appendLinkedWord=()=>{if(linkedWord){const block=document.createElement('div');block.className='xy-answer-word-block';block.innerHTML=answerWordBlock(linkedWord);fb.appendChild(block);}};
   const isRead=type==='read_aloud';
   const input=isRead?'':`<textarea id="bank-student-answer" class="ansbox" rows="3" style="width:100%;margin-top:12px" placeholder="${type==='dictation'?'Nghe và nhập chữ Hán':type==='translate_zh_vi'?'Nhập bản dịch tiếng Việt':'Nhập câu trả lời'}"></textarea>`;
   shell(`<div class="card" style="max-width:850px;margin:0 auto">
     <div class="spread"><span class="pill">${esc(title)}</span><button class="linklike" id="bank-student-back">← Quay lại</button></div>
     <h2 style="margin-top:14px">${esc(prompt)}</h2>
-    ${q.audioText?`<button class="btn sm" id="bank-student-audio">🔊 Nghe câu hỏi</button>`:''}
+    ${q.audioText&&cfg.audio?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm" id="bank-student-audio">🔊 Nghe câu hỏi</button>${cfg.slowAudio?'<button class="btn sm btn-light" id="bank-student-audio-slow">🐢 Nghe chậm</button>':''}</div>`:''}
     ${isRead?`<div class="soft" style="padding:14px;margin-top:12px"><b>Đọc câu sau:</b><div style="font-size:1.5rem;margin-top:8px">${esc(q.targetText||prompt)}</div><p class="muted">Nghe mẫu, ghi âm bằng công cụ ghi âm của thiết bị hoặc đọc thành tiếng rồi tự đối chiếu.</p></div>`:input}
     <div id="bank-student-feedback" style="margin-top:12px"></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="bank-student-check">${isRead?'Hiện đáp án tham khảo':'Kiểm tra'}</button></div>
   </div>`);
   $('#bank-student-back').onclick=()=>pagePractice();
-  const aud=$('#bank-student-audio'); if(aud)aud.onclick=()=>{const text=q.audioText||q.targetText||'';if(text)playSmartAudio(AI_BASE.replace(/\/$/,'')+'/tts?text='+encodeURIComponent(text),text,false);};
+  const playBankAudio=slow=>{const text=q.audioText||q.targetText||'';if(text)playSmartAudio(AI_BASE.replace(/\/$/,'')+'/tts?text='+encodeURIComponent(text),text,slow);};
+  const aud=$('#bank-student-audio'); if(aud)aud.onclick=()=>playBankAudio(false);
+  const audSlow=$('#bank-student-audio-slow'); if(audSlow)audSlow.onclick=()=>playBankAudio(true);
+  if(cfg.audio&&cfg.autoPlay&&q.audioText)playBankAudio(false);
   $('#bank-student-check').onclick=async()=>{
     const btn=$('#bank-student-check');btn.disabled=true;
     const answer=$('#bank-student-answer')?.value.trim()||'';
@@ -877,12 +892,12 @@ async function runPublishedBankQuestion(q){
     if(!isRead&&!answer){btn.disabled=false;toast('Bạn hãy nhập câu trả lời trước');return;}
     if(isRead){
       fb.innerHTML=`<div class="soft" style="padding:12px"><b>Đáp án tham khảo:</b><div style="font-size:1.25rem;margin-top:6px">${esc(answerRef)}</div><p class="muted">${esc(q.explanation||'Hãy tự đối chiếu nội dung, độ rõ và thanh điệu.')}</p></div>`;
-      btn.textContent='Đã xem đáp án';return;
+      appendLinkedWord();btn.textContent='Đã xem đáp án';return;
     }
     const exact=(q.acceptedAnswers||[]).some(x=>String(x).replace(/\s/g,'')===answer.replace(/\s/g,'')) || (!!answerRef&&answer.replace(/\s/g,'')===answerRef.replace(/\s/g,''));
     if(['dictation','cloze','sentence_order'].includes(type)){
       fb.innerHTML=`<div class="opt ${exact?'ok':'no'}">${exact?'✓ Chính xác':'Cần đối chiếu'}<div style="margin-top:6px"><b>Đáp án tham khảo:</b> ${esc(answerRef)}</div></div>`;
-      btn.textContent='Đã kiểm tra';return;
+      appendLinkedWord();btn.textContent='Đã kiểm tra';return;
     }
     try{
       const task=type==='translate_zh_vi'?'zhvi':type==='translate_vi_zh'?'vizh':'';
@@ -901,6 +916,7 @@ async function runPublishedBankQuestion(q){
     }catch(e){
       fb.innerHTML=`<div class="soft" style="padding:12px"><b>Không kết nối được hệ thống chấm.</b><p>Đáp án tham khảo: ${esc(answerRef)}</p></div>`;
     }
+    appendLinkedWord();
     btn.textContent='Đã kiểm tra';
   };
 }
@@ -975,7 +991,7 @@ async function pagePractice(){
     <div class="card" style="margin-top:16px">
       <div class="spread"><h3 style="margin:0">📚 Bài luyện mở rộng từ giáo viên</h3><button class="btn sm" id="bank-student-refresh">↻ Cập nhật</button></div>
       <p class="muted" style="font-size:.84rem;margin:6px 0 12px">Đây là nội dung luyện tập tự chọn, không phải bài tập bắt buộc và không tính vào tiến độ SBT.</p>
-      <div class="grid cols2">${bankItems.length?bankItems.map((q,i)=>`<button class="gamecard bank-student-item" data-bank-id="${esc(q.id)}" style="text-align:left"><small>${esc((q.lessonIds||[]).join(', '))} · ${esc(q.type||'')}</small><b>${esc(q.prompt||q.targetText||'Câu hỏi')}</b><small>${esc(q.explanation||'Mở để làm câu hỏi')}</small></button>`).join(''):'<div class="muted" style="padding:14px">Chưa có câu hỏi được phát hành. Giáo viên có thể duyệt câu hỏi trong giao diện giáo viên.</div>'}</div>
+      ${bankItems.length?Object.entries(bankItems.reduce((groups,q)=>{const key=q.type||'other';(groups[key]||(groups[key]=[])).push(q);return groups;},{})).map(([type,items])=>`<section class="xy-bank-student-group" style="margin:14px 0"><h4 style="margin:0 0 8px;color:#315d83">${esc(({dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc',recognize:'Nhận diện nghĩa',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',listen:'Nghe → gõ chữ',mean:'Chọn nghĩa',flash:'Thẻ lật'})[type]||typeName[type]||type)}</h4><div class="grid cols2">${items.map(q=>`<button class="gamecard bank-student-item" data-bank-id="${esc(q.id)}" style="text-align:left"><small>${esc((q.lessonIds||[]).join(', '))}</small><b>${esc(q.prompt||q.targetText||'Câu hỏi')}</b><small>${esc(q.explanation||'Mở để làm câu hỏi')}</small></button>`).join('')}</div></section>`).join(''):'<div class="muted" style="padding:14px">Chưa có câu hỏi được phát hành. Giáo viên có thể duyệt câu hỏi trong giao diện giáo viên.</div>'}
     </div>
   </div>`);
   const fromEl=document.getElementById('prac-from'),toEl=document.getElementById('prac-to');
@@ -1057,20 +1073,20 @@ function startTemplatePractice(kind, sourceWords){
       $('#back-templates').onclick=()=>pagePractice();return;
     }
     const w=take[index]; let prompt='',extra='',answerLabel='Kiểm tra đáp án';
-    if(kind==='recognize'){const opts=shuffle([w,...shuffle(words.filter(x=>x.id!==w.id)).slice(0,3)]);prompt=`<div class="muted">Chọn nghĩa tiếng Việt phù hợp</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><div class="grid">${opts.map(o=>`<button class="btn btn-light template-option" data-answer="${esc(o.id)}">${esc(o.vi)}</button>`).join('')}</div>`;}
+    if(kind==='recognize'){const opts=shuffle([w,...shuffle(words.filter(x=>x.id!==w.id)).slice(0,3)]);prompt=`<div class="muted">Chọn nghĩa tiếng Việt phù hợp</div>${cfg.showHanzi?`<h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2>`:''}${cfg.showPinyin?`<p class="muted">${esc(w.pinyin)}</p>`:''}<div class="grid">${opts.map(o=>`<button class="btn btn-light template-option" data-answer="${esc(o.id)}">${esc(o.vi)}</button>`).join('')}</div>`;}
     if(kind==='dictation'){const dictSentence=w.ex||w.hanzi;prompt=`<div class="muted">Nghe câu tiếng Trung và chép lại toàn bộ câu</div><div style="margin:16px 0">${audioBtns('ex')}</div><input id="template-answer" class="ansbox" placeholder="Nghe và nhập cả câu tiếng Trung" autocomplete="off"><div id="dictation-slots" class="xy-dictation-slots" aria-live="polite"></div>`;extra='dictation';}
-    if(kind==='pinyin'){prompt=`<div class="muted">Nhập pinyin có dấu thanh cho từ sau</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><input id="template-answer" class="ansbox" placeholder="Ví dụ: hǎo" autocomplete="off">`;extra='pinyin';}
+    if(kind==='pinyin'){prompt=`<div class="muted">Nhập pinyin có dấu thanh cho từ sau</div>${cfg.showHanzi?`<h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2>`:''}${cfg.showMeaning?`<p class="muted">${esc(w.vi)}</p>`:''}<input id="template-answer" class="ansbox" placeholder="Ví dụ: hǎo" autocomplete="off">`;extra='pinyin';}
     if(kind==='cloze'){const sentence=w.ex||'';const at=sentence.indexOf(w.hanzi);const masked=at>=0?sentence.slice(0,at)+'＿＿＿'+sentence.slice(at+w.hanzi.length):sentence;prompt=`<div class="muted">Điền từ mục tiêu vào câu</div><h2>${esc(masked)}</h2><p class="muted">Nghĩa từ: ${esc(w.vi)}</p><input id="template-answer" class="ansbox" placeholder="Nhập từ còn thiếu">`;extra='hanzi';}
     if(kind==='translate-zhvi'){prompt=`<div class="muted">Dịch câu tiếng Trung sau sang tiếng Việt</div><h3 style="font-size:1.25rem;line-height:1.7">${esc(w.ex||w.hanzi)}</h3><textarea id="template-answer" class="ansbox" rows="3" placeholder="Nhập bản dịch tiếng Việt"></textarea>`;extra='self-translate-zhvi';answerLabel='Xem bản dịch tham khảo';}
     if(kind==='translate-vizh'){prompt=`<div class="muted">Dịch câu tiếng Việt sau sang tiếng Trung</div><h3 style="font-size:1.15rem;line-height:1.7">${esc(w.exVi||w.vi)}</h3><textarea id="template-answer" class="ansbox" rows="3" placeholder="输入中文句子"></textarea>`;extra='self-translate-vizh';answerLabel='Xem câu mẫu';}
     if(kind==='sentence-order'){const tokens=sentenceTokens(w.ex||w.hanzi);const scrambled=shuffle(tokens);prompt=`<div class="muted">Sắp xếp các cụm từ theo đúng trật tự để tạo thành câu</div><div id="order-pieces" class="xy-order-pieces" style="display:flex;flex-wrap:wrap;gap:7px">${scrambled.map((t,i)=>`<button type="button" class="btn btn-light order-piece" data-piece="${i}" data-value="${esc(t)}">${esc(t)}</button>`).join('')}</div><div style="margin-top:12px"><b>Câu của bạn</b><div id="order-answer" class="ansbox" style="min-height:48px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div><button type="button" class="linklike" id="order-reset">Làm lại</button></div>`;extra='sentence-order';answerLabel='Kiểm tra thứ tự';}
-    if(kind==='compose'){prompt=`<div class="muted">Hãy tự viết một câu tiếng Trung mới có sử dụng từ này</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><p>${esc(w.pinyin)} · ${esc(w.vi)}</p><textarea id="template-answer" class="ansbox" rows="3" placeholder="Viết câu của bạn..."></textarea><p class="muted">Gemini sẽ đánh giá cách dùng từ, ngữ pháp và độ tự nhiên của câu.</p>`;extra='compose';answerLabel='Xem câu mẫu tham khảo';}
+    if(kind==='compose'){prompt=`<div class="muted">Hãy tự viết một câu tiếng Trung mới có sử dụng từ này</div>${cfg.showHanzi?`<h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2>`:''}${cfg.showPinyin?`<span>${esc(w.pinyin)}</span>`:''}${cfg.showMeaning?`<p>${esc(w.vi)}</p>`:''}<textarea id="template-answer" class="ansbox" rows="3" placeholder="Viết câu của bạn..."></textarea><p class="muted">Gemini sẽ đánh giá cách dùng từ, ngữ pháp và độ tự nhiên của câu.</p>`;extra='compose';answerLabel='Xem câu mẫu tham khảo';}
     if(kind==='read-aloud'){prompt=`<div class="muted">Nghe mẫu, sau đó ghi âm giọng đọc của bạn</div><div style="font-size:1.6rem;font-weight:700;margin:14px 0">${esc(w.ex||w.hanzi)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${audioBtns('ex')}<button type="button" class="btn btn-light" id="read-record">🔴 Bắt đầu ghi âm</button><button type="button" class="btn btn-light" id="read-stop" disabled>⏹ Dừng</button><button type="button" class="btn btn-light" id="read-play" disabled>▶ Nghe bản ghi</button></div><div id="read-status" class="muted" style="margin-top:10px">Cần cho phép trình duyệt sử dụng micro. Bản ghi chỉ phát lại trong lượt luyện này, không tải lên máy chủ.</div><p class="muted">Sau khi dừng ghi âm, Gemini sẽ nhận diện lời đọc và đối chiếu với câu mẫu. Ký tự chưa khớp sẽ được đánh dấu để bạn luyện lại.</p>`;extra='read-aloud';answerLabel='Hoàn thành lượt đọc';}
     if(!cfg.showHanzi && ['pinyin','compose'].includes(kind)) prompt=prompt.replace(`<h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2>`,'');
     if(!cfg.showMeaning && ['cloze'].includes(kind)) prompt=prompt.replace(`<p class="muted">Nghĩa từ: ${esc(w.vi)}</p>`,'');
     if(!cfg.showPinyin && kind==='compose') prompt=prompt.replace(`${esc(w.pinyin)} · `,'');
     if(!cfg.showExample && ['read-aloud','translate-zhvi','sentence-order'].includes(kind)){}
-    shell(`<div class="card practice-card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" class="practice-feedback" aria-live="polite"></div></div><div class="practice-action-dock xy-dock">${['dictation','read-aloud'].includes(kind)?'<button type="button" class="btn btn-light" id="template-replay">🔊 Nghe lại</button>':''}<button class="btn xy-check-btn" id="template-check">${answerLabel}</button></div>`);
+    shell(`<div class="card practice-card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" class="practice-feedback" aria-live="polite"></div></div><div class="practice-action-dock xy-dock">${cfg.audio&&['dictation','read-aloud'].includes(kind)?'<button type="button" class="btn btn-light" id="template-replay">🔊 Nghe lại</button>':''}<button class="btn xy-check-btn" id="template-check">${answerLabel}</button></div>`);
     setStudyMode(true);
     const replay=$('#template-replay');
     if(replay) replay.onclick=()=>{ if(kind==='read-aloud'||kind==='dictation')playEx(w,false); else if(['recognize','cloze','compose','translate-zhvi','translate-vizh','sentence-order'].includes(kind))return; else playWord(w,false); };
@@ -1093,7 +1109,7 @@ function startTemplatePractice(kind, sourceWords){
       root.querySelectorAll('.order-piece').forEach(b=>b.onclick=()=>{if(b.disabled)return;b.disabled=true;orderSelected.push(b.dataset.value);paint();});
       $('#order-reset').onclick=()=>{orderSelected=[];root.querySelectorAll('.order-piece').forEach(b=>b.disabled=false);paint();};
     }
-    root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');});
+    root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>${answerWordBlock(w)}`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');});
     $('#template-check').onclick=async()=>{
       if(checked){index++;checked=false;renderItem();return;}
       if(extra==='read-aloud'){
@@ -1138,6 +1154,8 @@ function startTemplatePractice(kind, sourceWords){
         else $('#template-feedback').innerHTML=`<div class="opt">${fb}</div>`;
         const el=$('#template-answer');if(el)el.disabled=true;
       }
+      const feedback=$('#template-feedback');
+      if(feedback && !feedback.querySelector('.xy-answer-word-block')){const reveal=document.createElement('div');reveal.className='xy-answer-word-block';reveal.innerHTML=answerWordBlock(w);feedback.appendChild(reveal);}
       $('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');
     };
   }
@@ -1422,6 +1440,8 @@ function genCode(level){
 }
 function authErr(e){
   const c=(e&&e.code)||'';
+  if(c.includes('permission-denied')||c.includes('missing-permissions')) return 'Firebase từ chối quyền truy cập. Hãy cập nhật firestore.rules và triển khai lại Rules.';
+  if(c.includes('unavailable')) return 'Firebase tạm thời không khả dụng. Kiểm tra mạng rồi thử lại.';
   if(c.includes('email-already-in-use')) return 'Email này đã đăng ký — thử Đăng nhập';
   if(c.includes('invalid-email')) return 'Email không hợp lệ';
   if(c.includes('weak-password')) return 'Mật khẩu quá yếu (cần ≥ 6 ký tự)';
@@ -2012,11 +2032,11 @@ async function tcTests(body){
   let tab='list', filterStatus='all', filterLesson='all', filterType='all';
   let selectedBankIds=new Set();
   const lessonOpts=(typeof LESSONS!=='undefined'?LESSONS:[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('');
-  const typeName={dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc'};
+  const typeName={dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt','translate-zhvi':'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung','translate-vizh':'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu','sentence-order':'Sắp xếp câu',compose_sentence:'Đặt câu',compose:'Đặt câu',read_aloud:'Luyện đọc','read-aloud':'Luyện đọc',recognize:'Nhận diện nghĩa',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',listen:'Nghe → gõ chữ',mean:'Chọn nghĩa',flash:'Thẻ lật'};
   const statusName={draft:'Bản nháp',published:'Đã phát hành',rejected:'Đã từ chối'};
   function render(){
     const tabs=[['list','Bài kiểm tra'],['crit','Đánh giá theo tiêu chí'],['bank','Ngân hàng câu hỏi'],['settings','Thiết lập luyện tập']];
-    let inner='';
+    let inner='', list=[];
     if(tab==='list'){
       const trs=tests.map(t=>{const a=resAgg[t.id]||{done:0,sum:0,scored:0};const avg=a.scored?Math.round(a.sum/a.scored):null;return `<tr><td><b>${esc(t.title||'—')}</b></td><td>${esc(t.lessonTitle||'—')}</td><td>Trắc nghiệm</td><td>${(t.questions||[]).length}</td><td>${a.done}/${rows.length||0}</td><td>${avg==null?'—':'<b>'+avg+'</b>'}</td><td><span class="chip ${a.done?'g':'n'}">${a.done?'Đang mở':'Chưa có bài làm'}</span></td><td><button class="btn sm del" data-id="${esc(t.id)}" style="background:#e5484d;color:#fff">Xóa</button></td></tr>`;}).join('');
       inner=tests.length?`<div class="tbl-wrap"><table><thead><tr><th>Tên bài kiểm tra</th><th>Bài học</th><th>Hình thức</th><th>Số câu</th><th>Đã làm</th><th>Điểm TB</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${trs}</tbody></table></div>`:`<div style="padding:22px;text-align:center" class="muted">Chưa có bài kiểm tra. Bấm <b>➕ Tạo đề mẫu</b> để thử ngay.</div>`;
@@ -2025,7 +2045,7 @@ async function tcTests(body){
     }else if(tab==='settings'){
       inner=`<h3>Thiết lập riêng cho từng dạng luyện tập</h3><p class="muted">Các lựa chọn dưới đây chỉ áp dụng trước khi học viên trả lời. Sau khi kiểm tra, hệ thống luôn hiển thị chữ Hán, pinyin, nghĩa tiếng Việt và câu ví dụ nếu có.</p><div class="tbl-wrap"><table><thead><tr><th>Dạng luyện tập</th><th>Chữ Hán</th><th>Pinyin</th><th>Nghĩa</th><th>Ví dụ</th><th>Audio</th><th>Tự phát</th><th>Nghe chậm</th></tr></thead><tbody>${PRACTICE_TYPES.map(([k,n])=>{const c=practiceSetting(k);return `<tr><td><b>${n}</b></td>${['showHanzi','showPinyin','showMeaning','showExample','audio','autoPlay','slowAudio'].map(f=>`<td><input type="checkbox" data-ps-type="${k}" data-ps-field="${f}" ${c[f]?'checked':''}></td>`).join('')}</tr>`;}).join('')}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="save-practice-settings">Lưu thiết lập cho lớp</button></div>`;
     }else{
-      const list=bank.filter(q=>(filterStatus==='all'||q.status===filterStatus)&&(filterLesson==='all'||(q.lessonIds||[]).includes(filterLesson))&&(filterType==='all'||q.type===filterType));
+      list=bank.filter(q=>(filterStatus==='all'||q.status===filterStatus)&&(filterLesson==='all'||(q.lessonIds||[]).includes(filterLesson))&&(filterType==='all'||q.type===filterType));
       const counts={draft:bank.filter(x=>x.status==='draft').length,published:bank.filter(x=>x.status==='published').length,rejected:bank.filter(x=>x.status==='rejected').length};
       inner=`<div class="grid cols3" style="margin-bottom:12px">
         <div class="stat"><b>${bank.length}</b><span>TỔNG CÂU HỎI</span></div>
@@ -2062,14 +2082,14 @@ async function tcTests(body){
     const sd=$('#seed'); if(sd)sd.onclick=seedSampleTest;
     body.querySelectorAll('.del').forEach(b=>b.onclick=async()=>{if(!confirm('Xóa bài kiểm tra này?'))return;try{await testsCol(STATE.code).doc(b.dataset.id).delete();toast('Đã xóa');tcTests(body);}catch(e){toast(authErr(e));}});
     if(tab==='settings'){
-      $('#save-practice-settings').onclick=async()=>{const types={};PRACTICE_TYPES.forEach(([k])=>types[k]={...DEFAULT_PRACTICE_SETTING});body.querySelectorAll('[data-ps-type]').forEach(el=>{types[el.dataset.psType][el.dataset.psField]=el.checked;});try{await practiceSettingsRef(STATE.code).set({types,updatedAt:now(),updatedBy:(auth&&auth.currentUser&&auth.currentUser.uid)||null},{merge:true});PRACTICE_SETTINGS=types;toast('Đã lưu thiết lập riêng cho từng dạng luyện tập');}catch(e){toast('Không lưu được thiết lập: '+authErr(e));}};
+      $('#save-practice-settings').onclick=async()=>{const types={};PRACTICE_TYPES.forEach(([k])=>types[k]=practiceSetting(k));body.querySelectorAll('[data-ps-type]').forEach(el=>{types[el.dataset.psType][el.dataset.psField]=el.checked;});try{await practiceSettingsRef(STATE.code).set({types,updatedAt:now(),updatedBy:(auth&&auth.currentUser&&auth.currentUser.uid)||null},{merge:true});PRACTICE_SETTINGS=types;toast('Đã lưu thiết lập riêng cho từng dạng luyện tập');}catch(e){toast('Không lưu được thiết lập: '+authErr(e));}};
     }
     if(tab==='bank'){
       const fs=$('#bank-status'),fl=$('#bank-lesson'),ft=$('#bank-type');
       if(fs)fs.value=filterStatus;if(fl)fl.value=filterLesson;if(ft)ft.value=filterType;
-      if(fs)fs.onchange=()=>{filterStatus=fs.value;render();};
-      if(fl)fl.onchange=()=>{filterLesson=fl.value;render();};
-      if(ft)ft.onchange=()=>{filterType=ft.value;render();};
+      if(fs)fs.onchange=()=>{filterStatus=fs.value;selectedBankIds.clear();render();};
+      if(fl)fl.onchange=()=>{filterLesson=fl.value;selectedBankIds.clear();render();};
+      if(ft)ft.onchange=()=>{filterType=ft.value;selectedBankIds.clear();render();};
       body.querySelector('#bank-refresh').onclick=async()=>{try{await loadBank();render();toast('Đã đồng bộ ngân hàng câu hỏi');}catch(e){toast(authErr(e));}};
       body.querySelector('#bank-add').onclick=()=>openBankImport();
       body.querySelector('#bank-upload').onclick=()=>openBankImport();
