@@ -2070,19 +2070,45 @@ async function tcTests(body){
       if(fs)fs.onchange=()=>{filterStatus=fs.value;render();};
       if(fl)fl.onchange=()=>{filterLesson=fl.value;render();};
       if(ft)ft.onchange=()=>{filterType=ft.value;render();};
-      $('#bank-refresh').onclick=async()=>{try{await loadBank();render();toast('Đã đồng bộ ngân hàng câu hỏi');}catch(e){toast(authErr(e));}};
-      $('#bank-add').onclick=()=>editBankQuestion(null);
-      $('#bank-upload').onclick=()=>openBankImport();
+      body.querySelector('#bank-refresh').onclick=async()=>{try{await loadBank();render();toast('Đã đồng bộ ngân hàng câu hỏi');}catch(e){toast(authErr(e));}};
+      body.querySelector('#bank-add').onclick=()=>openBankImport();
+      body.querySelector('#bank-upload').onclick=()=>openBankImport();
       const visibleIds=list.map(q=>q.id);
-      const updateSelected=()=>{const n=visibleIds.filter(id=>selectedBankIds.has(id)).length;const c=$('#bank-selected-count');if(c)c.textContent='Đã chọn '+n;const all=$('#bank-select-all');if(all)all.checked=visibleIds.length>0&&n===visibleIds.length;};
-      const allBox=$('#bank-select-all');if(allBox)allBox.onchange=()=>{visibleIds.forEach(id=>allBox.checked?selectedBankIds.add(id):selectedBankIds.delete(id));render();};
-      body.querySelectorAll('.bank-select').forEach(el=>el.onchange=()=>{el.checked?selectedBankIds.add(el.dataset.id):selectedBankIds.delete(el.dataset.id);updateSelected();});
+      const updateSelected=()=>{
+        const n=visibleIds.filter(id=>selectedBankIds.has(id)).length;
+        const c=body.querySelector('#bank-selected-count');if(c)c.textContent='Đã chọn '+n;
+        const all=body.querySelector('#bank-select-all');if(all){all.checked=visibleIds.length>0&&n===visibleIds.length;all.indeterminate=n>0&&n<visibleIds.length;}
+        body.querySelectorAll('.bank-select').forEach(el=>{el.checked=selectedBankIds.has(el.dataset.id);});
+      };
+      const allBox=body.querySelector('#bank-select-all');
+      if(allBox)allBox.onchange=()=>{
+        visibleIds.forEach(id=>allBox.checked?selectedBankIds.add(id):selectedBankIds.delete(id));
+        updateSelected();
+      };
+      body.querySelectorAll('.bank-select').forEach(el=>el.onchange=()=>{
+        el.checked?selectedBankIds.add(el.dataset.id):selectedBankIds.delete(el.dataset.id);updateSelected();
+      });
       const chosen=()=>Array.from(selectedBankIds).filter(id=>bank.some(q=>q.id===id));
-      const bulkStatus=async status=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào');return;}if(!confirm((status==='published'?'Phát hành': 'Thu hồi')+' '+ids.length+' câu hỏi đã chọn?'))return;try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.update(bankCol(STATE.code).doc(id),{status,updatedAt:now()}));await batch.commit();}await loadBank();toast(status==='published'?'Đã phát hành hàng loạt':'Đã thu hồi hàng loạt');render();}catch(e){toast('Thao tác hàng loạt thất bại: '+authErr(e));}};
-      $('#bank-bulk-publish').onclick=()=>bulkStatus('published');
-      $('#bank-bulk-withdraw').onclick=()=>bulkStatus('draft');
-      $('#bank-bulk-delete').onclick=async()=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào');return;}if(!confirm('Xóa vĩnh viễn '+ids.length+' câu hỏi đã chọn?'))return;try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.delete(bankCol(STATE.code).doc(id)));await batch.commit();}ids.forEach(id=>selectedBankIds.delete(id));await loadBank();toast('Đã xóa các câu hỏi đã chọn');render();}catch(e){toast('Không xóa được: '+authErr(e));}};
-      $('#bank-bulk-edit').onclick=()=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào');return;}bulkEditBankQuestions(ids);};
+      const runBulk=async(label,work)=>{
+        const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào. Hãy tích chọn câu hỏi trước.');return;}
+        if(!confirm(`${label} ${ids.length} câu hỏi đã chọn?`))return;
+        try{
+          await work(ids);
+          await loadBank();
+          ids.forEach(id=>selectedBankIds.delete(id));
+          toast(`Đã ${label.toLowerCase()} ${ids.length} câu hỏi.`);
+          render();
+        }catch(e){console.error('Question bank bulk action failed',e);toast(`${label} thất bại: ${authErr(e)}`);}
+      };
+      const bulkStatus=async status=>runBulk(status==='published'?'Phát hành':'Thu hồi',async ids=>{
+        for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.update(bankCol(STATE.code).doc(id),{status,updatedAt:now()}));await batch.commit();}
+      });
+      const pub=body.querySelector('#bank-bulk-publish');if(pub)pub.onclick=()=>bulkStatus('published');
+      const wd=body.querySelector('#bank-bulk-withdraw');if(wd)wd.onclick=()=>bulkStatus('draft');
+      const del=body.querySelector('#bank-bulk-delete');if(del)del.onclick=()=>runBulk('Xóa',async ids=>{
+        for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.delete(bankCol(STATE.code).doc(id)));await batch.commit();}
+      });
+      const edit=body.querySelector('#bank-bulk-edit');if(edit)edit.onclick=()=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào. Hãy tích chọn câu hỏi trước.');return;}bulkEditBankQuestions(ids);};
       body.querySelectorAll('.bank-edit').forEach(b=>b.onclick=()=>editBankQuestion(bank.find(q=>q.id===b.dataset.id)));
       body.querySelectorAll('.bank-publish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'published'));
       body.querySelectorAll('.bank-unpublish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'draft'));
