@@ -46,6 +46,14 @@ const stuRef=(c,s)=>stuCol(c).doc(s);
 const cardsCol=(c,s)=>stuRef(c,s).collection('cards');
 const sessCol=(c,s)=>stuRef(c,s).collection('sessions');
 const testsCol=c=>clsRef(c).collection('tests');
+const bankCol=c=>clsRef(c).collection('questionBank');
+const practiceSettingsRef=c=>clsRef(c).collection('practiceSettings').doc('config');
+const PRACTICE_TYPES=[['mean','Chọn nghĩa'],['flash','Thẻ lật'],['listen','Nghe → gõ chữ'],['hanzi','Gõ chữ Hán'],['pinyin','Gõ pinyin'],['dictation','Nghe chép chính tả'],['translate-zhvi','Dịch Trung → Việt'],['translate-vizh','Dịch Việt → Trung'],['cloze','Điền từ vào câu'],['sentence-order','Sắp xếp từ thành câu'],['compose','Đặt câu'],['read-aloud','Luyện đọc'],['recognize','Nhận diện nghĩa']];
+const DEFAULT_PRACTICE_SETTING={showHanzi:true,showPinyin:true,showMeaning:true,showExample:true,audio:true,autoPlay:false,slowAudio:true};
+let PRACTICE_SETTINGS={}; let ACTIVE_PRACTICE_TYPE=null;
+function practiceSetting(type){return {...DEFAULT_PRACTICE_SETTING,...(PRACTICE_SETTINGS[type]||{})};}
+function answerWordBlock(w){return `<div class="soft" style="padding:12px;margin-top:10px"><div style="font-size:1.35rem;font-weight:800">${esc(w.hanzi||'')}</div><div><b>${esc(w.pinyin||'')}</b></div><div>${esc(w.vi||'')}</div>${w.ex?`<p style="margin:8px 0 2px">${esc(w.ex)}</p>`:''}${w.exVi?`<div class="muted">${esc(w.exVi)}</div>`:''}</div>`;}
+
 const resCol=(c,s)=>stuRef(c,s).collection('results');
 const liveRef=c=>clsRef(c).collection('live').doc('room');
 const partsCol=c=>liveRef(c).collection('participants');
@@ -91,10 +99,11 @@ function playWord(w, slow){ if(w&&w.hanzi) playSmartAudio(wordAudioUrl(w), w.han
 function playEx(w, slow){ if(w&&w.ex) playSmartAudio(exAudioUrl(w), w.ex, slow); }
 // Cụm 2 nút loa (thường + chậm). which='w' (đọc từ) hoặc 'ex' (đọc câu ví dụ).
 function audioBtns(which){
+  const cfg=ACTIVE_PRACTICE_TYPE?practiceSetting(ACTIVE_PRACTICE_TYPE):DEFAULT_PRACTICE_SETTING; if(!cfg.audio)return '';
   const b='display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;border:1px solid #cfe0f2;background:#eff6ff;cursor:pointer;font-size:.95rem;line-height:1;padding:0';
   return `<span class="fc-au" style="display:inline-flex;gap:6px;vertical-align:middle">`+
     `<button type="button" data-au="${which}" data-slow="0" title="Nghe" style="${b}">🔊</button>`+
-    `<button type="button" data-au="${which}" data-slow="1" title="Nghe chậm" style="${b}">🐢</button></span>`;
+    (cfg.slowAudio?`<button type="button" data-au="${which}" data-slow="1" title="Nghe chậm" style="${b}">🐢</button>`:'')+`</span>`;
 }
 function wireAudio(scope, w){ (scope||root).querySelectorAll('[data-au]').forEach(bt=>bt.onclick=(e)=>{ e.stopPropagation(); const slow=bt.dataset.slow==='1'; if(bt.dataset.au==='w') playWord(w,slow); else playEx(w,slow); }); }
 
@@ -844,8 +853,69 @@ const GAME_NAMES={flash:'Thẻ lật',listen:'Nghe → gõ chữ',pinyin:'Gõ pi
 /* ================= TRUNG TÂM LUYỆN TẬP (练习中心 — mục 7) ================= */
 let PRAC={scope:'lesson', lid:null, from:null, to:null};
 function lessonNumber(id){ const m=String(id||'').match(/^L(\d+)$/); return m?Number(m[1]):0; }
-function pagePractice(){
+async function runPublishedBankQuestion(q){
+  const type=q.type||'';
+  const title=({dictation:'Nghe chép chính tả',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc'})[type]||'Bài tập';
+  const prompt=q.prompt||q.targetText||'';
+  const answerRef=q.referenceAnswer||q.targetText||'';
+  const isRead=type==='read_aloud';
+  const input=isRead?'':`<textarea id="bank-student-answer" class="ansbox" rows="3" style="width:100%;margin-top:12px" placeholder="${type==='dictation'?'Nghe và nhập chữ Hán':type==='translate_zh_vi'?'Nhập bản dịch tiếng Việt':'Nhập câu trả lời'}"></textarea>`;
+  shell(`<div class="card" style="max-width:850px;margin:0 auto">
+    <div class="spread"><span class="pill">${esc(title)}</span><button class="linklike" id="bank-student-back">← Quay lại</button></div>
+    <h2 style="margin-top:14px">${esc(prompt)}</h2>
+    ${q.audioText?`<button class="btn sm" id="bank-student-audio">🔊 Nghe câu hỏi</button>`:''}
+    ${isRead?`<div class="soft" style="padding:14px;margin-top:12px"><b>Đọc câu sau:</b><div style="font-size:1.5rem;margin-top:8px">${esc(q.targetText||prompt)}</div><p class="muted">Nghe mẫu, ghi âm bằng công cụ ghi âm của thiết bị hoặc đọc thành tiếng rồi tự đối chiếu.</p></div>`:input}
+    <div id="bank-student-feedback" style="margin-top:12px"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="bank-student-check">${isRead?'Hiện đáp án tham khảo':'Kiểm tra'}</button></div>
+  </div>`);
+  $('#bank-student-back').onclick=()=>pagePractice();
+  const aud=$('#bank-student-audio'); if(aud)aud.onclick=()=>{const text=q.audioText||q.targetText||'';if(text)playSmartAudio(AI_BASE.replace(/\/$/,'')+'/tts?text='+encodeURIComponent(text),text,false);};
+  $('#bank-student-check').onclick=async()=>{
+    const btn=$('#bank-student-check');btn.disabled=true;
+    const answer=$('#bank-student-answer')?.value.trim()||'';
+    const fb=$('#bank-student-feedback');
+    if(!isRead&&!answer){btn.disabled=false;toast('Bạn hãy nhập câu trả lời trước');return;}
+    if(isRead){
+      fb.innerHTML=`<div class="soft" style="padding:12px"><b>Đáp án tham khảo:</b><div style="font-size:1.25rem;margin-top:6px">${esc(answerRef)}</div><p class="muted">${esc(q.explanation||'Hãy tự đối chiếu nội dung, độ rõ và thanh điệu.')}</p></div>`;
+      btn.textContent='Đã xem đáp án';return;
+    }
+    const exact=(q.acceptedAnswers||[]).some(x=>String(x).replace(/\s/g,'')===answer.replace(/\s/g,'')) || (!!answerRef&&answer.replace(/\s/g,'')===answerRef.replace(/\s/g,''));
+    if(['dictation','cloze','sentence_order'].includes(type)){
+      fb.innerHTML=`<div class="opt ${exact?'ok':'no'}">${exact?'✓ Chính xác':'Cần đối chiếu'}<div style="margin-top:6px"><b>Đáp án tham khảo:</b> ${esc(answerRef)}</div></div>`;
+      btn.textContent='Đã kiểm tra';return;
+    }
+    try{
+      const task=type==='translate_zh_vi'?'zhvi':type==='translate_vi_zh'?'vizh':'';
+      let resp;
+      if(task){
+        resp=await fetch(AI_BASE+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source:prompt,answer,meaning:answerRef})});
+      }else if(type==='compose_sentence' && q.targetText){
+        resp=await fetch(AI_BASE+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:q.targetText,sentence:answer,scene:prompt})});
+      }
+      if(resp&&resp.ok){
+        const data=await resp.json();
+        fb.innerHTML=`<div class="soft" style="padding:12px"><b>Kết quả AI ${data.score!=null?'· '+esc(data.score)+'/10':''}</b><p style="margin:6px 0">${esc(data.feedback||data.level||'Đã nhận kết quả')}</p>${data.suggestion?`<p><b>Gợi ý:</b> ${esc(data.suggestion)}</p>`:''}<p><b>Đáp án tham khảo:</b> ${esc(answerRef)}</p></div>`;
+      }else{
+        fb.innerHTML=`<div class="soft" style="padding:12px"><b>Chưa chấm được tự động.</b><p>${esc(answerRef)}</p><p class="muted">${esc(q.explanation||'Bạn hãy tự đối chiếu với đáp án tham khảo.')}</p></div>`;
+      }
+    }catch(e){
+      fb.innerHTML=`<div class="soft" style="padding:12px"><b>Không kết nối được hệ thống chấm.</b><p>Đáp án tham khảo: ${esc(answerRef)}</p></div>`;
+    }
+    btn.textContent='Đã kiểm tra';
+  };
+}
+
+async function pagePractice(){
+  ACTIVE_PRACTICE_TYPE=null;
   const lessons=LESSONS;
+  let publishedBank=[];
+  try{ if(STATE.code){const ss=await practiceSettingsRef(STATE.code).get();PRACTICE_SETTINGS=ss.exists?(ss.data().types||{}):{};} }catch(e){console.warn('Không tải được thiết lập luyện tập',e);}
+  try{
+    if(STATE.code){
+      const snap=await bankCol(STATE.code).where('status','==','published').get();
+      publishedBank=snap.docs.map(d=>({id:d.id,...d.data()}));
+    }
+  }catch(e){console.warn('Không tải được câu hỏi đã phát hành',e);}
   if(!PRAC.lid) PRAC.lid=STATE.lesson||(lessons[0]&&lessons[0].id)||null;
   const currentIndex=Math.max(0,lessons.findIndex(l=>l.id===PRAC.lid));
   const maxLesson=lessons[currentIndex]||lessons[0];
@@ -870,13 +940,12 @@ function pagePractice(){
       {g:'hanzi',ic:'✍️',t:'Gõ chữ Hán',d:'Nhìn nghĩa và nhập chữ Hán'},
       {g:'pinyin',ic:'🔤',t:'Gõ pinyin',d:'Nhìn chữ Hán và nhập pinyin (không phát audio)'}]}
   ];
-  const bankItems=window.XIAOYU_EXERCISES?.items||[];
-  const bankPublished=bankItems.filter(x=>x.status==='published').length;
-  const bankDraft=bankItems.filter(x=>x.status==='draft').length;
+  const bankItems=publishedBank; 
+  const bankPublished=bankItems.length;
   shell(`<div class="card">
     <div class="spread"><h2 style="margin:0">🎲 练习中心 · Trung tâm luyện tập</h2></div>
     <p class="muted" style="margin:6px 0 0">Luyện tập tự chọn theo phạm vi bài đã học. Kết quả luyện thêm không thay đổi lịch ôn ngắt quãng chính.</p>
-    <div class="soft" style="padding:10px 12px;margin-top:10px;font-size:.86rem">📚 Ngân hàng câu hỏi: <b>${bankItems.length}</b> mục · <b>${bankDraft}</b> bản nháp chờ giáo viên duyệt · <b>${bankPublished}</b> câu đã phát hành. Bản nháp không hiển thị cho học sinh.</div>
+    <div class="soft" style="padding:10px 12px;margin-top:10px;font-size:.86rem">📚 Bài luyện mở rộng đã được giáo viên phát hành: <b>${bankPublished}</b>. Nội dung được đồng bộ từ ngân hàng câu hỏi của giáo viên.</div>
     <div style="margin:16px 0 6px;font-weight:700">1. Chọn phạm vi kiến thức</div>
     <div class="seg" id="prac-scope">${scopes.map(x=>`<button data-s="${x.k}" class="${PRAC.scope===x.k?'on':''}">${x.t}</button>`).join('')}</div>
     <div id="prac-range" style="margin-top:12px" ${PRAC.scope==='range'?'':'hidden'}>
@@ -903,6 +972,11 @@ function pagePractice(){
         
       </div>
     </div>
+    <div class="card" style="margin-top:16px">
+      <div class="spread"><h3 style="margin:0">📚 Bài luyện mở rộng từ giáo viên</h3><button class="btn sm" id="bank-student-refresh">↻ Cập nhật</button></div>
+      <p class="muted" style="font-size:.84rem;margin:6px 0 12px">Đây là nội dung luyện tập tự chọn, không phải bài tập bắt buộc và không tính vào tiến độ SBT.</p>
+      <div class="grid cols2">${bankItems.length?bankItems.map((q,i)=>`<button class="gamecard bank-student-item" data-bank-id="${esc(q.id)}" style="text-align:left"><small>${esc((q.lessonIds||[]).join(', '))} · ${esc(q.type||'')}</small><b>${esc(q.prompt||q.targetText||'Câu hỏi')}</b><small>${esc(q.explanation||'Mở để làm câu hỏi')}</small></button>`).join(''):'<div class="muted" style="padding:14px">Chưa có câu hỏi được phát hành. Giáo viên có thể duyệt câu hỏi trong giao diện giáo viên.</div>'}</div>
+    </div>
   </div>`);
   const fromEl=document.getElementById('prac-from'),toEl=document.getElementById('prac-to');
   if(fromEl)fromEl.value=PRAC.from;
@@ -921,6 +995,8 @@ function pagePractice(){
     const words=buildQueue(cfg.scope,cfg.from||cfg.lid,cfg.to,{preserveOrder:true}).map(x=>x.w).filter(Boolean);
     startTemplatePractice(c.dataset.template,words);
   });
+  const br=$('#bank-student-refresh'); if(br)br.onclick=()=>pagePractice();
+  root.querySelectorAll('.bank-student-item').forEach(b=>b.onclick=()=>{const q=bankItems.find(x=>x.id===b.dataset.bankId);if(q)runPublishedBankQuestion(q);});
 }
 function practiceScopeDescription(scope,lid,from,to){
   if(scope==='lesson')return 'Đang chọn: bài hiện tại.';
@@ -949,6 +1025,7 @@ function setStudyMode(on){
 
 /* ================= BÀI TẬP MỞ RỘNG THEO TEMPLATE ================= */
 function startTemplatePractice(kind, sourceWords){
+  const ACTIVE_TYPE=kind; ACTIVE_PRACTICE_TYPE=kind; const cfg=practiceSetting(kind);
   const words=(sourceWords||[]).filter(w=>w&&w.hanzi&&w.vi);
   if(!words.length)return toast('Không có từ phù hợp trong phạm vi đã chọn');
   const shuffle=a=>{const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;};
@@ -989,12 +1066,16 @@ function startTemplatePractice(kind, sourceWords){
     if(kind==='sentence-order'){const tokens=sentenceTokens(w.ex||w.hanzi);const scrambled=shuffle(tokens);prompt=`<div class="muted">Sắp xếp các cụm từ theo đúng trật tự để tạo thành câu</div><div id="order-pieces" class="xy-order-pieces" style="display:flex;flex-wrap:wrap;gap:7px">${scrambled.map((t,i)=>`<button type="button" class="btn btn-light order-piece" data-piece="${i}" data-value="${esc(t)}">${esc(t)}</button>`).join('')}</div><div style="margin-top:12px"><b>Câu của bạn</b><div id="order-answer" class="ansbox" style="min-height:48px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div><button type="button" class="linklike" id="order-reset">Làm lại</button></div>`;extra='sentence-order';answerLabel='Kiểm tra thứ tự';}
     if(kind==='compose'){prompt=`<div class="muted">Hãy tự viết một câu tiếng Trung mới có sử dụng từ này</div><h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2><p>${esc(w.pinyin)} · ${esc(w.vi)}</p><textarea id="template-answer" class="ansbox" rows="3" placeholder="Viết câu của bạn..."></textarea><p class="muted">Gemini sẽ đánh giá cách dùng từ, ngữ pháp và độ tự nhiên của câu.</p>`;extra='compose';answerLabel='Xem câu mẫu tham khảo';}
     if(kind==='read-aloud'){prompt=`<div class="muted">Nghe mẫu, sau đó ghi âm giọng đọc của bạn</div><div style="font-size:1.6rem;font-weight:700;margin:14px 0">${esc(w.ex||w.hanzi)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${audioBtns('ex')}<button type="button" class="btn btn-light" id="read-record">🔴 Bắt đầu ghi âm</button><button type="button" class="btn btn-light" id="read-stop" disabled>⏹ Dừng</button><button type="button" class="btn btn-light" id="read-play" disabled>▶ Nghe bản ghi</button></div><div id="read-status" class="muted" style="margin-top:10px">Cần cho phép trình duyệt sử dụng micro. Bản ghi chỉ phát lại trong lượt luyện này, không tải lên máy chủ.</div><p class="muted">Sau khi dừng ghi âm, Gemini sẽ nhận diện lời đọc và đối chiếu với câu mẫu. Ký tự chưa khớp sẽ được đánh dấu để bạn luyện lại.</p>`;extra='read-aloud';answerLabel='Hoàn thành lượt đọc';}
+    if(!cfg.showHanzi && ['pinyin','compose'].includes(kind)) prompt=prompt.replace(`<h2 style="font-size:2.2rem">${esc(w.hanzi)}</h2>`,'');
+    if(!cfg.showMeaning && ['cloze'].includes(kind)) prompt=prompt.replace(`<p class="muted">Nghĩa từ: ${esc(w.vi)}</p>`,'');
+    if(!cfg.showPinyin && kind==='compose') prompt=prompt.replace(`${esc(w.pinyin)} · `,'');
+    if(!cfg.showExample && ['read-aloud','translate-zhvi','sentence-order'].includes(kind)){}
     shell(`<div class="card practice-card"><div class="spread"><span class="pill">${labels[kind]} · ${index+1}/${take.length}</span><button class="linklike" id="template-exit">Thoát</button></div><div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/take.length*100)}%"></i></div>${prompt}<div id="template-feedback" class="practice-feedback" aria-live="polite"></div></div><div class="practice-action-dock xy-dock">${['dictation','read-aloud'].includes(kind)?'<button type="button" class="btn btn-light" id="template-replay">🔊 Nghe lại</button>':''}<button class="btn xy-check-btn" id="template-check">${answerLabel}</button></div>`);
     setStudyMode(true);
     const replay=$('#template-replay');
     if(replay) replay.onclick=()=>{ if(kind==='read-aloud'||kind==='dictation')playEx(w,false); else if(['recognize','cloze','compose','translate-zhvi','translate-vizh','sentence-order'].includes(kind))return; else playWord(w,false); };
-    if(kind==='dictation'){wireAudio(root,w);playEx(w,false);const di=$('#template-answer');const expected=Array.from(w.ex||w.hanzi).filter(ch=>!/[，。！？、,.!?；：\s]/.test(ch));const paintSlots=()=>{const typed=Array.from(di.value.replace(/[，。！？、,.!?；：\s]/g,''));$('#dictation-slots').innerHTML=expected.map((ch,i)=>`<span class="xy-dict-slot ${typed[i]?'filled':''} ${typed[i]&&typed[i]!==ch?'mismatch':''}">${typed[i]?esc(typed[i]):'　'}</span>`).join('');};di.addEventListener('input',paintSlots);paintSlots();} 
-    else if(kind==='read-aloud'){wireAudio(root,w);playEx(w,false);} 
+    if(kind==='dictation'){wireAudio(root,w);if(cfg.audio&&cfg.autoPlay)playEx(w,false);const di=$('#template-answer');const expected=Array.from(w.ex||w.hanzi).filter(ch=>!/[，。！？、,.!?；：\s]/.test(ch));const paintSlots=()=>{const typed=Array.from(di.value.replace(/[，。！？、,.!?；：\s]/g,''));$('#dictation-slots').innerHTML=expected.map((ch,i)=>`<span class="xy-dict-slot ${typed[i]?'filled':''} ${typed[i]&&typed[i]!==ch?'mismatch':''}">${typed[i]?esc(typed[i]):'　'}</span>`).join('');};di.addEventListener('input',paintSlots);paintSlots();} 
+    else if(kind==='read-aloud'){wireAudio(root,w);if(cfg.audio&&cfg.autoPlay)playEx(w,false);} 
     else if(['translate-zhvi','translate-vizh','sentence-order'].includes(kind)){/* translation and ordering are silent tasks */} 
     else if(['recognize','cloze','compose'].includes(kind)){/* no automatic audio in text-only tasks */} 
     if(kind==='read-aloud'){
@@ -1064,6 +1145,7 @@ function startTemplatePractice(kind, sourceWords){
 }
 
 function startGame(game,scope,lid,opts){
+  const ACTIVE_TYPE=game; ACTIVE_PRACTICE_TYPE=game; const cfg=practiceSetting(game);
   const queue=scope==='range' ? buildQueue('range',lid,opts&&opts.rangeTo,opts) : buildQueue(scope,lid,null,opts);
   if(!queue.length) return toast('Không có từ trong phạm vi này');
   const noSchedule=!!(opts&&opts.noSchedule);
@@ -1091,7 +1173,7 @@ function startGame(game,scope,lid,opts){
     if(badge){ badge.textContent=`🔥 Liên hoàn: ${streak}`; badge.classList.toggle('active',streak>0); }
   }
   function frame(inner){
-    const dock=['listen','hanzi'].includes(game)?'<div class="practice-action-dock xy-dock"><button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button><button type="button" class="btn xy-check-btn" id="ck">Kiểm tra</button></div>':'';
+    const dock=['listen','hanzi'].includes(game)?`<div class="practice-action-dock xy-dock">${cfg.audio?'<button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button>':''}<button type="button" class="btn xy-check-btn" id="ck">Kiểm tra</button></div>`:'';
     shell(`<div class="card practice-card">
       <div class="xy-game-head"><span class="pill">${GAME_NAMES[game]} · ${i+1}/${queue.length}</span><span class="xy-streak-badge" id="xy-streak">🔥 Liên hoàn: ${streak}</span><button class="linklike" id="x">Thoát</button></div>
       <div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(i/queue.length*100)}%"></i></div>
@@ -1104,7 +1186,7 @@ function startGame(game,scope,lid,opts){
     const ms=Date.now()-tStart;
     if(!item._celebrated) celebrate(item,g===2);
     const nextItem=queue[i+1];
-    if(!['pinyin','hanzi'].includes(game) && nextItem && nextItem.w && !nextItem._autoPlayed){ nextItem._autoPlayed=true; playWord(nextItem.w,false); }
+    if(cfg.autoPlay && cfg.audio && !['pinyin','hanzi'].includes(game) && nextItem && nextItem.w && !nextItem._autoPlayed){ nextItem._autoPlayed=true; playWord(nextItem.w,false); }
     if(noSchedule){
       // Luyện tập thêm: KHÔNG tạo/đổi lịch ôn ngắt quãng. Chỉ cập nhật đúng/sai nếu thẻ đã tồn tại.
       const c=CARDS[item.w.id];
@@ -1121,7 +1203,7 @@ function startGame(game,scope,lid,opts){
   function step(){
     if(i>=queue.length) return finish(false);
     const item=queue[i], w=item.w; tStart=Date.now();
-    if(!['pinyin','hanzi'].includes(game) && !item._autoPlayed){ item._autoPlayed=true; playWord(w,false); }
+    if(cfg.autoPlay && cfg.audio && !['pinyin','hanzi'].includes(game) && !item._autoPlayed){ item._autoPlayed=true; playWord(w,false); }
     if(game==='flash') return flashCard(item);
     if(game==='listen') return listenCard(item);
     if(game==='pinyin') return typeCard(item,'pinyin');
@@ -1129,13 +1211,11 @@ function startGame(game,scope,lid,opts){
     if(game==='mean') return meanCard(item);
   }
   function flashCard(item){const w=item.w;
-    frame(`<div class="flash" id="fc"><div class="hz">${esc(w.hanzi)}</div>
+    frame(`<div class="flash" id="fc">${cfg.showHanzi?`<div class="hz">${esc(w.hanzi)}</div>`:`<div class="muted">Nhìn và ghi nhớ từ vựng</div>`}
         <div style="margin-top:8px">${audioBtns('w')}</div>
         <p class="muted" id="hint">Nghe &amp; nhớ nghĩa — chạm để xem đáp án 👆</p></div>
       <div id="ans" hidden class="center" style="margin-top:14px">
-        <div style="font-size:1.25rem;font-weight:800;color:var(--brand-d)">${esc(w.pinyin)} <span class="vpos">${esc(POS_FULL[w.pos]||w.pos||'')}</span></div>
-        <div style="font-size:1.2rem;margin:4px 0">${esc(w.vi)}</div>
-        <div class="muted" style="margin-top:6px">${esc(w.ex)} ${w.ex?audioBtns('ex'):''}<br>${esc(w.exVi)}</div>
+        ${answerWordBlock(w)}
         <div class="row" style="justify-content:center;margin-top:18px">
           <button class="btn bad" data-g="0">Quên</button><button class="btn warn" data-g="1">Mơ hồ</button><button class="btn good" data-g="2">Nhớ</button></div>
       </div>`);
@@ -1159,16 +1239,15 @@ function startGame(game,scope,lid,opts){
       const ok=normHan(val)===normHan(w.hanzi);
       celebrate(item,ok);
       inp.disabled=true;$('#ck').disabled=false;
-      $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>
-        <div class="muted" style="margin-top:6px">${esc(w.ex||'')} ${w.ex?audioBtns('ex'):''}<br>${esc(w.exVi||'')}</div>`;
+      $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'}</div>${answerWordBlock(w)}`;
       wireAudio($('#fb'), w);
       $('#ck').textContent='Tiếp theo →';$('#ck').classList.remove('good','coral');$('#ck').classList.add('is-next');$('#ck').onclick=()=>grade(item, ok?2:0);
     }
   }
   function typeCard(item,kind){const w=item.w;
     const prompt = kind==='pinyin'
-      ? `<div class="hz">${esc(w.hanzi)}</div><p class="muted">Gõ pinyin (có hoặc không dấu đều được)</p>`
-      : `<div style="font-size:1.4rem;font-weight:800">${esc(w.vi)}</div><p class="muted">Gõ chữ Hán 汉字</p>`;
+      ? `${cfg.showHanzi?`<div class=\"hz\">${esc(w.hanzi)}</div>`:''}<p class=\"muted\">Gõ pinyin (có hoặc không dấu đều được)</p>`
+      : `${cfg.showMeaning?`<div style=\"font-size:1.4rem;font-weight:800\">${esc(w.vi)}</div>`:''}${cfg.showPinyin?`<p class=\"muted\">${esc(w.pinyin)}</p>`:''}<p class=\"muted\">Gõ chữ Hán 汉字</p>`;
     frame(`<div class="center" style="padding:10px 0 4px">${prompt}</div>
       <input id="in" class="ansbox" autocomplete="off" autocapitalize="off" placeholder="${kind==='pinyin'?'vd: fuxi':'gõ 汉字'}" style="margin-top:12px">
       <div id="fb" class="practice-feedback" style="margin-top:12px" aria-live="polite"></div>`);
@@ -1179,7 +1258,7 @@ function startGame(game,scope,lid,opts){
       const ok = kind==='pinyin' ? normPinyin(val)===normPinyin(w.pinyin) : normHan(val)===normHan(w.hanzi);
       celebrate(item,ok);
       inp.disabled=true;$('#ck').disabled=false;
-      $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'} &nbsp; <b style="font-family:Baloo 2,sans-serif;font-size:1.15rem">${esc(w.hanzi)}</b> · ${esc(w.pinyin)} · ${esc(w.vi)}</div>`;
+      $('#fb').innerHTML=`<div class="${ok?'opt ok':'opt no'}">${ok?'✅ Chính xác!':'❌ Chưa đúng'}</div>${answerWordBlock(w)}`;
       $('#ck').textContent='Tiếp theo →';$('#ck').classList.remove('good','coral');$('#ck').classList.add('is-next');$('#ck').onclick=()=>grade(item, ok?2:0);
     }
   }
@@ -1188,14 +1267,15 @@ function startGame(game,scope,lid,opts){
     const pool=queue.map(q=>q.w).filter(x=>x.id!==w.id);
     const others=pool.sort(()=>Math.random()-0.5).slice(0,3).map(x=>x.vi);
     const opts=[w.vi,...others].sort(()=>Math.random()-0.5);
-    frame(`<div class="center" style="padding:8px 0"><div class="hz">${esc(w.hanzi)}</div><p class="muted">${esc(w.pinyin)} — chọn nghĩa đúng</p></div>
+    frame(`<div class="center" style="padding:8px 0">${cfg.showHanzi?`<div class="hz">${esc(w.hanzi)}</div>`:''}${cfg.showPinyin?`<p class="muted">${esc(w.pinyin)}</p>`:''}<p class="muted">Chọn nghĩa đúng</p></div>
       <div id="opts">${opts.map(o=>`<button class="opt" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`);
     root.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
       const ok=b.dataset.v===w.vi;
       celebrate(item,ok);
-      const nextItem=queue[i+1]; if(nextItem && nextItem.w && !nextItem._autoPlayed){nextItem._autoPlayed=true;playWord(nextItem.w,false);}
+      const nextItem=queue[i+1]; if(cfg.autoPlay&&cfg.audio&&nextItem && nextItem.w && !nextItem._autoPlayed){nextItem._autoPlayed=true;playWord(nextItem.w,false);}
       root.querySelectorAll('.opt').forEach(x=>{x.disabled=true; if(x.dataset.v===w.vi)x.classList.add('ok'); else if(x===b)x.classList.add('no');});
-      setTimeout(()=>grade(item, ok?2:0), ok?650:1300);
+      const reveal=document.createElement('div');reveal.innerHTML=answerWordBlock(w);$('#opts').after(reveal);
+      setTimeout(()=>grade(item, ok?2:0), ok?1800:2200);
     });
   }
   async function finish(early){
@@ -1909,25 +1989,118 @@ async function tcReport(body){
   const b=$('#toStu'); if(b)b.onclick=()=>viewTeacher('students');
 }
 async function tcTests(body){
-  body.innerHTML='<p class="muted">Đang tải…</p>';
-  let tests=[],rows=[];
+  body.innerHTML='<p class="muted">Đang tải dữ liệu lớp…</p>';
+  let tests=[],rows=[],bank=[];
   try{ const q=await testsCol(STATE.code).get(); tests=q.docs.map(d=>({id:d.id,...d.data()})); }catch(e){}
   tests.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   try{ rows=(await classData()).rows; }catch(e){}
+  async function loadBank(){
+    const q=await bankCol(STATE.code).get();
+    bank=q.docs.map(d=>({id:d.id,...d.data()}));
+    if(!bank.length && window.XIAOYU_EXERCISES?.items?.length){
+      const seed=window.XIAOYU_EXERCISES.items;
+      const batch=db.batch();
+      seed.forEach(x=>batch.set(bankCol(STATE.code).doc(String(x.id)),{...x,createdAt:now(),updatedAt:now(),status:'draft'}));
+      await batch.commit();
+      const q2=await bankCol(STATE.code).get();
+      bank=q2.docs.map(d=>({id:d.id,...d.data()}));
+    }
+  }
+  try{await loadBank();}catch(e){toast('Không tải được ngân hàng câu hỏi: '+authErr(e));}
+  try{const ss=await practiceSettingsRef(STATE.code).get();PRACTICE_SETTINGS=ss.exists?(ss.data().types||{}):{};}catch(e){}
   const resAgg={}; rows.forEach(r=>(r.results||[]).forEach(x=>{const a=resAgg[x.tid]||(resAgg[x.tid]={done:0,sum:0,scored:0});a.done++;if(typeof x.score==='number'){a.sum+=x.score;a.scored++;}}));
-  let tab='list';
+  let tab='list', filterStatus='all', filterLesson='all', filterType='all';
+  const lessonOpts=(typeof LESSONS!=='undefined'?LESSONS:[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('');
+  const typeName={dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc'};
+  const statusName={draft:'Bản nháp',published:'Đã phát hành',rejected:'Đã từ chối'};
   function render(){
-    const tabs=[['list','Bài kiểm tra'],['crit','Đánh giá theo tiêu chí'],['bank','Ngân hàng câu hỏi']];
-    let inner;
+    const tabs=[['list','Bài kiểm tra'],['crit','Đánh giá theo tiêu chí'],['bank','Ngân hàng câu hỏi'],['settings','Thiết lập luyện tập']];
+    let inner='';
     if(tab==='list'){
-      const trs=tests.map(t=>{const a=resAgg[t.id]||{done:0,sum:0,scored:0};const avg=a.scored?Math.round(a.sum/a.scored):null;return `<tr><td><b>${esc(t.title||'—')}</b></td><td>${esc(t.lessonTitle||'—')}</td><td>Trắc nghiệm</td><td>${(t.questions||[]).length}</td><td>${a.done}/${rows.length||0}</td><td>${avg==null?'—':'<b>'+avg+'</b>'}</td><td><span class="chip ${a.done?'g':'n'}">${a.done?'Đang mở':'Chưa có bài làm'}</span></td><td><button class="btn sm del" data-id="${esc(t.id)}" style="background:#e5484d;color:#fff" title="Xóa">Xóa</button></td></tr>`;}).join('');
-      inner=tests.length?`<div class="tbl-wrap"><table><thead><tr><th>Tên bài kiểm tra</th><th>Bài học</th><th>Hình thức</th><th>Số câu</th><th>Đã làm</th><th>Điểm TB</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${trs}</tbody></table></div>`:`<div style="padding:22px;text-align:center" class="muted">Chưa có bài kiểm tra.<br>Bấm <b>➕ Tạo đề mẫu</b> để thử ngay, hoặc gửi đề cho Claude để nạp đề thật của cô.</div>`;
-    }else if(tab==='crit'){ inner=`<div style="padding:24px;text-align:center" class="muted">Thiết lập thang điểm theo tiêu chí (từ vựng, ngữ pháp, phát âm, phản hồi…) để chấm đồng bộ — sắp ra mắt.</div>`; }
-    else{ inner=`<div style="padding:24px;text-align:center" class="muted">Ngân hàng câu hỏi theo bài học để tái sử dụng khi tạo đề — sắp ra mắt.</div>`; }
-    body.innerHTML=`<div class="tc-head"><div class="tc-tabs">${tabs.map(([k,l])=>`<button class="tc-tab ${tab===k?'on':''}" data-t="${k}">${l}</button>`).join('')}</div><button class="btn sm" id="seed">➕ Tạo đề mẫu</button></div><div class="soft" style="padding:10px">${inner}</div><p class="muted" style="margin-top:8px;font-size:.82rem">Học sinh làm bài ở mục <b>Kiểm tra</b> bên giao diện học viên; điểm tự động đổ về đây và vào cột Điểm TB của trang Học viên. Gửi đề của cô cho Claude để nạp đề thật (trắc nghiệm / điền từ / tự luận).</p>`;
+      const trs=tests.map(t=>{const a=resAgg[t.id]||{done:0,sum:0,scored:0};const avg=a.scored?Math.round(a.sum/a.scored):null;return `<tr><td><b>${esc(t.title||'—')}</b></td><td>${esc(t.lessonTitle||'—')}</td><td>Trắc nghiệm</td><td>${(t.questions||[]).length}</td><td>${a.done}/${rows.length||0}</td><td>${avg==null?'—':'<b>'+avg+'</b>'}</td><td><span class="chip ${a.done?'g':'n'}">${a.done?'Đang mở':'Chưa có bài làm'}</span></td><td><button class="btn sm del" data-id="${esc(t.id)}" style="background:#e5484d;color:#fff">Xóa</button></td></tr>`;}).join('');
+      inner=tests.length?`<div class="tbl-wrap"><table><thead><tr><th>Tên bài kiểm tra</th><th>Bài học</th><th>Hình thức</th><th>Số câu</th><th>Đã làm</th><th>Điểm TB</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${trs}</tbody></table></div>`:`<div style="padding:22px;text-align:center" class="muted">Chưa có bài kiểm tra. Bấm <b>➕ Tạo đề mẫu</b> để thử ngay.</div>`;
+    }else if(tab==='crit'){
+      inner=`<div style="padding:24px;text-align:center" class="muted">Thiết lập thang điểm theo tiêu chí (từ vựng, ngữ pháp, phát âm, phản hồi…) sẽ được bổ sung ở giai đoạn tiếp theo.</div>`;
+    }else if(tab==='settings'){
+      inner=`<h3>Thiết lập riêng cho từng dạng luyện tập</h3><p class="muted">Các lựa chọn dưới đây chỉ áp dụng trước khi học viên trả lời. Sau khi kiểm tra, hệ thống luôn hiển thị chữ Hán, pinyin, nghĩa tiếng Việt và câu ví dụ nếu có.</p><div class="tbl-wrap"><table><thead><tr><th>Dạng luyện tập</th><th>Chữ Hán</th><th>Pinyin</th><th>Nghĩa</th><th>Ví dụ</th><th>Audio</th><th>Tự phát</th><th>Nghe chậm</th></tr></thead><tbody>${PRACTICE_TYPES.map(([k,n])=>{const c=practiceSetting(k);return `<tr><td><b>${n}</b></td>${['showHanzi','showPinyin','showMeaning','showExample','audio','autoPlay','slowAudio'].map(f=>`<td><input type="checkbox" data-ps-type="${k}" data-ps-field="${f}" ${c[f]?'checked':''}></td>`).join('')}</tr>`;}).join('')}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="save-practice-settings">Lưu thiết lập cho lớp</button></div>`;
+    }else{
+      const list=bank.filter(q=>(filterStatus==='all'||q.status===filterStatus)&&(filterLesson==='all'||(q.lessonIds||[]).includes(filterLesson))&&(filterType==='all'||q.type===filterType));
+      const counts={draft:bank.filter(x=>x.status==='draft').length,published:bank.filter(x=>x.status==='published').length,rejected:bank.filter(x=>x.status==='rejected').length};
+      inner=`<div class="grid cols3" style="margin-bottom:12px">
+        <div class="stat"><b>${bank.length}</b><span>TỔNG CÂU HỎI</span></div>
+        <div class="stat"><b>${counts.draft}</b><span>BẢN NHÁP</span></div>
+        <div class="stat"><b>${counts.published}</b><span>ĐÃ PHÁT HÀNH</span></div>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <select id="bank-status" class="ansbox"><option value="all">Tất cả trạng thái</option><option value="draft">Bản nháp</option><option value="published">Đã phát hành</option><option value="rejected">Đã từ chối</option></select>
+        <select id="bank-lesson" class="ansbox"><option value="all">Tất cả bài học</option>${lessonOpts}</select>
+        <select id="bank-type" class="ansbox"><option value="all">Tất cả dạng bài</option>${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+        <button class="btn sm" id="bank-refresh">↻ Làm mới</button>
+        <button class="btn sm" id="bank-add">＋ Thêm câu hỏi</button>
+      </div>
+      <div class="muted" style="font-size:.84rem;margin-bottom:10px">Chỉ câu có trạng thái <b>Đã phát hành</b> mới được đồng bộ sang Trung tâm luyện tập của học viên trong lớp này.</div>
+      <div class="tbl-wrap"><table><thead><tr><th>Bài</th><th>Dạng</th><th>Nội dung</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${list.map(q=>`<tr>
+        <td>${esc((q.lessonIds||[]).join(', ')||'—')}</td><td>${esc(typeName[q.type]||q.type||'—')}</td>
+        <td style="min-width:220px"><b>${esc(q.prompt||q.targetText||'—')}</b><div class="muted" style="font-size:.8rem">${esc(q.referenceAnswer||q.targetText||'')}</div></td>
+        <td><span class="chip ${q.status==='published'?'g':q.status==='rejected'?'n':'y'}">${esc(statusName[q.status]||q.status)}</span></td>
+        <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn sm bank-edit" data-id="${esc(q.id)}">Sửa</button>${q.status!=='published'?`<button class="btn sm bank-publish" data-id="${esc(q.id)}">Phát hành</button>`:`<button class="btn sm bank-unpublish" data-id="${esc(q.id)}">Thu hồi</button>`}<button class="btn sm bank-reject" data-id="${esc(q.id)}">Từ chối</button></div></td>
+      </tr>`).join('')||`<tr><td colspan="5" class="muted center">Không có câu hỏi phù hợp bộ lọc.</td></tr>`}</tbody></table></div>`;
+    }
+    body.innerHTML=`<div class="tc-head"><div class="tc-tabs">${tabs.map(([k,l])=>`<button class="tc-tab ${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${tab==='list'?'<button class="btn sm" id="seed">➕ Tạo đề mẫu</button>':''}</div><div class="soft" style="padding:10px">${inner}</div><p class="muted" style="margin-top:8px;font-size:.82rem">Ngân hàng câu hỏi được lưu theo lớp trên Firebase. Học viên chỉ nhận câu đã phát hành; bản nháp và câu bị từ chối không được đưa vào luyện tập.</p>`;
     body.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();});
     const sd=$('#seed'); if(sd)sd.onclick=seedSampleTest;
     body.querySelectorAll('.del').forEach(b=>b.onclick=async()=>{if(!confirm('Xóa bài kiểm tra này?'))return;try{await testsCol(STATE.code).doc(b.dataset.id).delete();toast('Đã xóa');tcTests(body);}catch(e){toast(authErr(e));}});
+    if(tab==='settings'){
+      $('#save-practice-settings').onclick=async()=>{const types={};PRACTICE_TYPES.forEach(([k])=>types[k]={...DEFAULT_PRACTICE_SETTING});body.querySelectorAll('[data-ps-type]').forEach(el=>{types[el.dataset.psType][el.dataset.psField]=el.checked;});try{await practiceSettingsRef(STATE.code).set({types,updatedAt:now(),updatedBy:(auth&&auth.currentUser&&auth.currentUser.uid)||null},{merge:true});PRACTICE_SETTINGS=types;toast('Đã lưu thiết lập riêng cho từng dạng luyện tập');}catch(e){toast('Không lưu được thiết lập: '+authErr(e));}};
+    }
+    if(tab==='bank'){
+      const fs=$('#bank-status'),fl=$('#bank-lesson'),ft=$('#bank-type');
+      if(fs)fs.value=filterStatus;if(fl)fl.value=filterLesson;if(ft)ft.value=filterType;
+      if(fs)fs.onchange=()=>{filterStatus=fs.value;render();};
+      if(fl)fl.onchange=()=>{filterLesson=fl.value;render();};
+      if(ft)ft.onchange=()=>{filterType=ft.value;render();};
+      $('#bank-refresh').onclick=async()=>{try{await loadBank();render();toast('Đã đồng bộ ngân hàng câu hỏi');}catch(e){toast(authErr(e));}};
+      $('#bank-add').onclick=()=>editBankQuestion(null);
+      body.querySelectorAll('.bank-edit').forEach(b=>b.onclick=()=>editBankQuestion(bank.find(q=>q.id===b.dataset.id)));
+      body.querySelectorAll('.bank-publish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'published'));
+      body.querySelectorAll('.bank-unpublish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'draft'));
+      body.querySelectorAll('.bank-reject').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'rejected'));
+    }
+  }
+  async function setBankStatus(id,status){
+    try{await bankCol(STATE.code).doc(id).update({status,updatedAt:now()});const q=await bankCol(STATE.code).doc(id).get();const item={id,...q.data()};bank=bank.map(x=>x.id===id?item:x);toast(status==='published'?'Đã phát hành cho học viên':status==='draft'?'Đã thu hồi khỏi học viên':'Đã từ chối câu hỏi');render();}
+    catch(e){toast('Không cập nhật được: '+authErr(e));}
+  }
+  function editBankQuestion(q){
+    const isNew=!q;
+    const lessonId=(q?.lessonIds||[LESSONS[0]?.id||'L1'])[0];
+    const type=q?.type||'dictation';
+    const overlay=document.createElement('div');
+    overlay.className='modal-backdrop';
+    overlay.innerHTML=`<div class="modal" style="max-width:680px;max-height:90vh;overflow:auto"><div class="spread"><h3>${isNew?'Thêm câu hỏi':'Chỉnh sửa câu hỏi'}</h3><button class="linklike" id="bclose">✕</button></div>
+      <label>Bài học</label><select id="b-lesson" class="ansbox" style="width:100%">${(typeof LESSONS!=='undefined'?LESSONS:[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('')}</select>
+      <label style="display:block;margin-top:10px">Dạng bài</label><select id="b-type" class="ansbox" style="width:100%">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+      <label style="display:block;margin-top:10px">Nội dung câu hỏi / đề bài</label><textarea id="b-prompt" class="ansbox" rows="3" style="width:100%"></textarea>
+      <label style="display:block;margin-top:10px">Đáp án / nội dung tham khảo</label><textarea id="b-answer" class="ansbox" rows="2" style="width:100%"></textarea>
+      <label style="display:block;margin-top:10px">Từ mục tiêu (nếu có)</label><input id="b-target" class="ansbox" style="width:100%">
+      <label style="display:block;margin-top:10px">Giải thích</label><textarea id="b-explain" class="ansbox" rows="2" style="width:100%"></textarea>
+      <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="b-save">Lưu bản nháp</button></div></div>`;
+    document.body.appendChild(overlay);
+    const $m=id=>overlay.querySelector(id);
+    $m('#b-lesson').value=lessonId;$m('#b-type').value=type;
+    $m('#b-prompt').value=q?.prompt||'';
+    $m('#b-answer').value=q?.referenceAnswer||q?.targetText||'';
+    $m('#b-target').value=q?.targetText||'';
+    $m('#b-explain').value=q?.explanation||'';
+    const close=()=>overlay.remove();$m('#bclose').onclick=close;
+    $m('#b-save').onclick=async()=>{
+      const lesson=$m('#b-lesson').value, typ=$m('#b-type').value, prompt=$m('#b-prompt').value.trim(), answer=$m('#b-answer').value.trim(), target=$m('#b-target').value.trim();
+      if(!prompt||!answer){toast('Cần nhập nội dung câu hỏi và đáp án tham khảo');return;}
+      const docId=q?.id||('T-'+Date.now());
+      const doc={id:docId,lessonIds:[lesson],wordIds:q?.wordIds||[],skill:typ.includes('translate')?'translation':typ==='dictation'?'listening':typ==='read_aloud'?'speaking':'usage',type:typ,difficulty:q?.difficulty||2,prompt,referenceAnswer:answer,targetText:target,acceptedAnswers:typ==='dictation'||typ==='cloze'?[answer]:[],audioText:typ==='dictation'?(target||answer):'',explanation:$m('#b-explain').value.trim(),sourceType:'teacher',status:'draft',updatedAt:now(),createdAt:q?.createdAt||now()};
+      try{await bankCol(STATE.code).doc(docId).set(doc,{merge:true});const snap=await bankCol(STATE.code).doc(docId).get();bank=bank.filter(x=>x.id!==docId);bank.push({id:docId,...snap.data()});close();render();toast('Đã lưu bản nháp');}
+      catch(e){toast('Không lưu được: '+authErr(e));}
+    };
   }
   render();
 }
