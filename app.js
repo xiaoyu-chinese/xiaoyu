@@ -2010,6 +2010,7 @@ async function tcTests(body){
   try{const ss=await practiceSettingsRef(STATE.code).get();PRACTICE_SETTINGS=ss.exists?(ss.data().types||{}):{};}catch(e){}
   const resAgg={}; rows.forEach(r=>(r.results||[]).forEach(x=>{const a=resAgg[x.tid]||(resAgg[x.tid]={done:0,sum:0,scored:0});a.done++;if(typeof x.score==='number'){a.sum+=x.score;a.scored++;}}));
   let tab='list', filterStatus='all', filterLesson='all', filterType='all';
+  let selectedBankIds=new Set();
   const lessonOpts=(typeof LESSONS!=='undefined'?LESSONS:[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('');
   const typeName={dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc'};
   const statusName={draft:'Bản nháp',published:'Đã phát hành',rejected:'Đã từ chối'};
@@ -2038,13 +2039,22 @@ async function tcTests(body){
         <button class="btn sm" id="bank-refresh">↻ Làm mới</button>
         <button class="btn sm" id="bank-add">＋ Thêm câu hỏi</button>
       </div>
+      <div class="row" style="gap:7px;flex-wrap:wrap;margin:8px 0 12px;padding:10px;background:#f3f8ff;border:1px solid #d7e7f7;border-radius:12px">
+        <label style="display:flex;align-items:center;gap:7px;font-weight:700"><input type="checkbox" id="bank-select-all" ${list.length && list.every(q=>selectedBankIds.has(q.id))?'checked':''}> Chọn tất cả (${list.length})</label>
+        <span class="muted" id="bank-selected-count">Đã chọn ${list.filter(q=>selectedBankIds.has(q.id)).length}</span>
+        <button class="btn sm" id="bank-bulk-publish">Phát hành đã chọn</button>
+        <button class="btn sm" id="bank-bulk-withdraw">Thu hồi đã chọn</button>
+        <button class="btn sm" id="bank-bulk-edit">Sửa hàng loạt</button>
+        <button class="btn sm" id="bank-bulk-delete" style="background:#dc4c55;color:white">Xóa đã chọn</button>
+      </div>
       <div class="muted" style="font-size:.84rem;margin-bottom:10px">Chỉ câu có trạng thái <b>Đã phát hành</b> mới được đồng bộ sang Trung tâm luyện tập của học viên trong lớp này.</div>
-      <div class="tbl-wrap"><table><thead><tr><th>Bài</th><th>Dạng</th><th>Nội dung</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${list.map(q=>`<tr>
+      <div class="tbl-wrap"><table><thead><tr><th>Chọn</th><th>Bài</th><th>Dạng</th><th>Nội dung</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${list.map(q=>`<tr>
+        <td><input type="checkbox" class="bank-select" data-id="${esc(q.id)}" ${selectedBankIds.has(q.id)?'checked':''}></td>
         <td>${esc((q.lessonIds||[]).join(', ')||'—')}</td><td>${esc(typeName[q.type]||q.type||'—')}</td>
         <td style="min-width:220px"><b>${esc(q.prompt||q.targetText||'—')}</b><div class="muted" style="font-size:.8rem">${esc(q.referenceAnswer||q.targetText||'')}</div></td>
         <td><span class="chip ${q.status==='published'?'g':q.status==='rejected'?'n':'y'}">${esc(statusName[q.status]||q.status)}</span></td>
         <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn sm bank-edit" data-id="${esc(q.id)}">Sửa</button>${q.status!=='published'?`<button class="btn sm bank-publish" data-id="${esc(q.id)}">Phát hành</button>`:`<button class="btn sm bank-unpublish" data-id="${esc(q.id)}">Thu hồi</button>`}<button class="btn sm bank-reject" data-id="${esc(q.id)}">Từ chối</button></div></td>
-      </tr>`).join('')||`<tr><td colspan="5" class="muted center">Không có câu hỏi phù hợp bộ lọc.</td></tr>`}</tbody></table></div>`;
+      </tr>`).join('')||`<tr><td colspan="6" class="muted center">Không có câu hỏi phù hợp bộ lọc.</td></tr>`}</tbody></table></div>`;
     }
     body.innerHTML=`<div class="tc-head"><div class="tc-tabs">${tabs.map(([k,l])=>`<button class="tc-tab ${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${tab==='list'?'<button class="btn sm" id="seed">➕ Tạo đề mẫu</button>':''}</div><div class="soft" style="padding:10px">${inner}</div><p class="muted" style="margin-top:8px;font-size:.82rem">Ngân hàng câu hỏi được lưu theo lớp trên Firebase. Học viên chỉ nhận câu đã phát hành; bản nháp và câu bị từ chối không được đưa vào luyện tập.</p>`;
     body.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();});
@@ -2061,6 +2071,16 @@ async function tcTests(body){
       if(ft)ft.onchange=()=>{filterType=ft.value;render();};
       $('#bank-refresh').onclick=async()=>{try{await loadBank();render();toast('Đã đồng bộ ngân hàng câu hỏi');}catch(e){toast(authErr(e));}};
       $('#bank-add').onclick=()=>editBankQuestion(null);
+      const visibleIds=list.map(q=>q.id);
+      const updateSelected=()=>{const n=visibleIds.filter(id=>selectedBankIds.has(id)).length;const c=$('#bank-selected-count');if(c)c.textContent='Đã chọn '+n;const all=$('#bank-select-all');if(all)all.checked=visibleIds.length>0&&n===visibleIds.length;};
+      const allBox=$('#bank-select-all');if(allBox)allBox.onchange=()=>{visibleIds.forEach(id=>allBox.checked?selectedBankIds.add(id):selectedBankIds.delete(id));render();};
+      body.querySelectorAll('.bank-select').forEach(el=>el.onchange=()=>{el.checked?selectedBankIds.add(el.dataset.id):selectedBankIds.delete(el.dataset.id);updateSelected();});
+      const chosen=()=>Array.from(selectedBankIds).filter(id=>bank.some(q=>q.id===id));
+      const bulkStatus=async status=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào');return;}if(!confirm((status==='published'?'Phát hành': 'Thu hồi')+' '+ids.length+' câu hỏi đã chọn?'))return;try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.update(bankCol(STATE.code).doc(id),{status,updatedAt:now()}));await batch.commit();}await loadBank();toast(status==='published'?'Đã phát hành hàng loạt':'Đã thu hồi hàng loạt');render();}catch(e){toast('Thao tác hàng loạt thất bại: '+authErr(e));}};
+      $('#bank-bulk-publish').onclick=()=>bulkStatus('published');
+      $('#bank-bulk-withdraw').onclick=()=>bulkStatus('draft');
+      $('#bank-bulk-delete').onclick=async()=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào');return;}if(!confirm('Xóa vĩnh viễn '+ids.length+' câu hỏi đã chọn?'))return;try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.delete(bankCol(STATE.code).doc(id)));await batch.commit();}ids.forEach(id=>selectedBankIds.delete(id));await loadBank();toast('Đã xóa các câu hỏi đã chọn');render();}catch(e){toast('Không xóa được: '+authErr(e));}};
+      $('#bank-bulk-edit').onclick=()=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào');return;}bulkEditBankQuestions(ids);};
       body.querySelectorAll('.bank-edit').forEach(b=>b.onclick=()=>editBankQuestion(bank.find(q=>q.id===b.dataset.id)));
       body.querySelectorAll('.bank-publish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'published'));
       body.querySelectorAll('.bank-unpublish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'draft'));
@@ -2071,13 +2091,21 @@ async function tcTests(body){
     try{await bankCol(STATE.code).doc(id).update({status,updatedAt:now()});const q=await bankCol(STATE.code).doc(id).get();const item={id,...q.data()};bank=bank.map(x=>x.id===id?item:x);toast(status==='published'?'Đã phát hành cho học viên':status==='draft'?'Đã thu hồi khỏi học viên':'Đã từ chối câu hỏi');render();}
     catch(e){toast('Không cập nhật được: '+authErr(e));}
   }
+  function bulkEditBankQuestions(ids){
+    const overlay=document.createElement('div');overlay.className='modal-backdrop';
+    overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,35,55,.48);display:flex;align-items:center;justify-content:center;padding:16px';
+    overlay.innerHTML=`<div class="modal" style="background:#fff;width:min(560px,96vw);max-height:90vh;overflow:auto;padding:22px;border-radius:18px;box-shadow:0 18px 60px #10243b44"><div class="spread"><h3>Sửa hàng loạt (${ids.length} câu)</h3><button class="linklike" id="bulk-close">✕</button></div><p class="muted">Chỉ cập nhật những trường bạn chọn. Để nguyên lựa chọn “Không thay đổi” nếu muốn giữ dữ liệu hiện tại.</p><label>Dạng bài</label><select id="bulk-type" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><label style="display:block;margin-top:12px">Bài học</label><select id="bulk-lesson" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${(LESSONS||[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('')}</select><label style="display:block;margin-top:12px">Trạng thái</label><select id="bulk-status" class="ansbox" style="width:100%"><option value="">Không thay đổi</option><option value="draft">Bản nháp / Thu hồi</option><option value="published">Đã phát hành</option><option value="rejected">Từ chối</option></select><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" id="bulk-save">Áp dụng cho ${ids.length} câu</button></div></div>`;
+    document.body.appendChild(overlay);const $m=x=>overlay.querySelector(x);const close=()=>overlay.remove();$m('#bulk-close').onclick=close;
+    $m('#bulk-save').onclick=async()=>{const type=$m('#bulk-type').value,lesson=$m('#bulk-lesson').value,status=$m('#bulk-status').value;if(!type&&!lesson&&!status){toast('Hãy chọn ít nhất một trường cần thay đổi');return;}try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>{const patch={updatedAt:now()};if(type)patch.type=type;if(lesson)patch.lessonIds=[lesson];if(status)patch.status=status;batch.update(bankCol(STATE.code).doc(id),patch);});await batch.commit();}close();await loadBank();toast('Đã cập nhật hàng loạt');render();}catch(e){toast('Không cập nhật được: '+authErr(e));}};
+  }
   function editBankQuestion(q){
     const isNew=!q;
     const lessonId=(q?.lessonIds||[LESSONS[0]?.id||'L1'])[0];
     const type=q?.type||'dictation';
     const overlay=document.createElement('div');
     overlay.className='modal-backdrop';
-    overlay.innerHTML=`<div class="modal" style="max-width:680px;max-height:90vh;overflow:auto"><div class="spread"><h3>${isNew?'Thêm câu hỏi':'Chỉnh sửa câu hỏi'}</h3><button class="linklike" id="bclose">✕</button></div>
+    overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,35,55,.48);display:flex;align-items:center;justify-content:center;padding:16px';
+    overlay.innerHTML=`<div class="modal" style="background:#fff;width:min(680px,96vw);max-width:680px;max-height:90vh;overflow:auto"><div class="spread"><h3>${isNew?'Thêm câu hỏi':'Chỉnh sửa câu hỏi'}</h3><button class="linklike" id="bclose">✕</button></div>
       <label>Bài học</label><select id="b-lesson" class="ansbox" style="width:100%">${(typeof LESSONS!=='undefined'?LESSONS:[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('')}</select>
       <label style="display:block;margin-top:10px">Dạng bài</label><select id="b-type" class="ansbox" style="width:100%">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
       <label style="display:block;margin-top:10px">Nội dung câu hỏi / đề bài</label><textarea id="b-prompt" class="ansbox" rows="3" style="width:100%"></textarea>
