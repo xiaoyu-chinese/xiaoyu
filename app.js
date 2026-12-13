@@ -51,7 +51,7 @@ const sessCol=(c,s)=>stuRef(c,s).collection('sessions');
 const testsCol=c=>clsRef(c).collection('tests');
 const bankCol=c=>clsRef(c).collection('questionBank');
 const practiceSettingsRef=c=>clsRef(c).collection('practiceSettings').doc('config');
-const PRACTICE_TYPES=[['mean','Chọn nghĩa'],['flash','Thẻ lật'],['listen','Nghe → gõ chữ'],['hanzi','Gõ chữ Hán'],['pinyin','Gõ pinyin'],['dictation','Nghe chép'],['translate-zhvi','Dịch Trung → Việt'],['translate-vizh','Dịch Việt → Trung'],['cloze','Điền từ'],['sentence-order','Sắp xếp câu'],['compose','Đặt câu'],['read-aloud','Luyện đọc'],['recognize','Nhận diện từ']];
+const PRACTICE_TYPES=[['mean','Chọn nghĩa'],['flash','Thẻ lật'],['listen','Nghe → gõ chữ'],['hanzi','Gõ chữ Hán'],['pinyin','Gõ pinyin'],['dictation','Nghe chép chính tả'],['translate-zhvi','Dịch Trung → Việt'],['translate-vizh','Dịch Việt → Trung'],['cloze','Điền từ vào câu'],['sentence-order','Sắp xếp từ thành câu'],['compose','Đặt câu'],['read-aloud','Luyện đọc'],['recognize','Nhận diện nghĩa']];
 const DEFAULT_PRACTICE_SETTING={showHanzi:true,showPinyin:true,showMeaning:true,showExample:true,audio:true,autoPlay:false,slowAudio:true};
 const PRACTICE_TYPE_DEFAULTS={
   hanzi:{showHanzi:false,showPinyin:false,showMeaning:true,audio:false,autoPlay:false},
@@ -324,6 +324,8 @@ function dashInit(){
   DASH={ queue:shuffle(dueList().slice()).slice(0,15), i:0, wrong:false,
          session:{startedAt:now(),game:'review_dash',reviewed:0,correct:0,wrong:0,scope:'due'} };
 }
+function lpChk(id,st,val){const el=document.getElementById(id);if(!el)return;el.classList.remove('done','prog','todo');el.classList.add(st);const b=el.querySelector('.b');if(b)b.textContent=st==='done'?'✓':(st==='prog'?'●':'');const v=el.querySelector('.val');if(v)v.textContent=val;}
+function lpStep(step,st){const stp=document.querySelector(`.xstep[data-step="${step}"]`);if(!stp)return;stp.classList.remove('done','cur');if(st==='done')stp.classList.add('done');else if(st==='prog')stp.classList.add('cur');const xn=stp.querySelector('.xn');if(xn)xn.textContent=st==='done'?'✓':(stp.dataset.n||xn.textContent);}
 function pageLesson(id){
   STATE.lesson=id||STATE.lesson||(LESSONS[0]&&LESSONS[0].id);
   const lesson=LESSONS.find(l=>l.id===STATE.lesson)||LESSONS[0];
@@ -344,15 +346,15 @@ function pageLesson(id){
       </div>
     </div>
 
-    <div class="xlstabs">${lessonTabs}</div>
+    <div class="xlswrap"><button class="xls-arrow" id="xls-prev" aria-label="Bài trước">‹</button><div class="xlstabs" id="xlstabs">${lessonTabs}</div><button class="xls-arrow" id="xls-next" aria-label="Bài tiếp">›</button></div>
 
     <div class="xcard xflowc">
       <div class="xflow-title" style="display:flex;align-items:baseline;gap:8px;font-weight:800;font-size:1.05rem;margin:0 0 10px">📋 Nhiệm vụ mỗi ngày <span style="font-weight:600;font-size:.85rem;opacity:.55">每日任务</span></div>
       <div class="xflow">
-        <div class="xstep done" data-step="ontap" style="cursor:pointer" title="Ôn tập từ cũ"><div class="xn">✓</div><div><div class="zh">间隔复习</div><div class="vi">Ôn tập từ cũ</div></div></div>
-        <div class="xstep cur" data-step="tumoi" style="cursor:pointer" title="Học từ mới của bài này"><div class="xn">2</div><div><div class="zh">今日新词</div><div class="vi">Từ mới bài này</div></div></div>
-        <div class="xstep" data-step="sbt" style="cursor:pointer" title="Vào bài tập SBT"><div class="xn">3</div><div><div class="zh">SBT 练习</div><div class="vi">Bài tập sách</div></div></div>
-        <div class="xstep" data-step="tuchon" style="cursor:pointer" title="Luyện tập tự chọn"><div class="xn">4</div><div><div class="zh">自由练习</div><div class="vi">Luyện tập tự chọn</div></div></div>
+        <div class="xstep" data-step="ontap" data-n="1" style="cursor:pointer" title="Ôn tập từ cũ"><div class="xn">1</div><div><div class="zh">间隔复习</div><div class="vi">Ôn tập từ cũ</div></div></div>
+        <div class="xstep" data-step="tumoi" data-n="2" style="cursor:pointer" title="Học từ mới của bài này"><div class="xn">2</div><div><div class="zh">今日新词</div><div class="vi">Từ mới bài này</div></div></div>
+        <div class="xstep" data-step="sbt" data-n="3" style="cursor:pointer" title="Vào bài tập SBT"><div class="xn">3</div><div><div class="zh">SBT 练习</div><div class="vi">Bài tập sách</div></div></div>
+        <div class="xstep" data-step="tuchon" data-n="4" style="cursor:pointer" title="Luyện tập tự chọn"><div class="xn">4</div><div><div class="zh">自由练习</div><div class="vi">Luyện tập tự chọn</div></div></div>
       </div>
     </div>
 
@@ -368,14 +370,22 @@ function pageLesson(id){
       <div class="xfc" id="dash-fc"></div>
     </div>`;
 
+  const _ci=st=>st==='done'?'✓':(st==='prog'?'●':'');
+  const _chk=(id,zh,vi,st,val)=>`<div class="xchk ${st}" id="${id}"><span class="b">${_ci(st)}</span><div class="lab"><span class="zh">${zh}</span><span class="sub">${vi}</span></div><span class="val">${val}</span></div>`;
+  const dueNow=dueList().length; const anyLearned=ALLWORDS.some(w=>CARDS[w.id]);
+  const stOntap=!anyLearned?'todo':(dueNow===0?'done':'prog');
+  const stTumoi=lw.length===0?'todo':(lUnseen===0?'done':(lLearned>0?'prog':'todo'));
+  const vOntap=stOntap==='done'?'Đã hoàn thành':(stOntap==='prog'?`Còn ${dueNow} từ`:'Chưa bắt đầu');
+  const vTumoi=stTumoi==='done'?'Đã hoàn thành':(stTumoi==='prog'?'Đang học':'Chưa học');
+  const railChk=_chk('chk-ontap','间隔复习','Ôn tập từ cũ',stOntap,vOntap)
+    +_chk('chk-tumoi','今日新词','Từ mới bài này',stTumoi,vTumoi)
+    +_chk('chk-sbt','SBT 练习','Bài tập sách','todo','Đang tải…')
+    +_chk('chk-tuchon','自由练习','Luyện tập tự chọn','todo','Đang tải…');
   const rail=`
     <div class="xpanel">
-      <h4><span class="pi">📈</span> Tiến độ học Bài ${lesNo} <a id="les-pct">${Math.round(lMastered/Math.max(1,lw.length)*100)}%</a></h4>
-      <div class="xpbar"><i style="width:${Math.round(lLearned/Math.max(1,lw.length)*100)}%"></i></div>
-      <div class="xchk done"><span class="b">✓</span><span class="zh">间隔复习</span> – Ôn tập từ cũ <span class="val">Đang ôn</span></div>
-      <div class="xchk"><span class="b"></span><span class="zh">今日新词</span> – Từ mới <span class="val">Đã xem ${lLearned}/${lw.length} · Chưa xem ${lUnseen}</span></div>
-      <div class="xchk"><span class="b"></span><span class="zh">SBT 练习</span> – Bài tập <span class="val">0/3</span></div>
-      <div class="xchk"><span class="b"></span><span class="zh">自由练习</span> – Tự chọn <span class="val">--</span></div>
+      <h4><span class="pi">📈</span> Tiến độ học Bài ${lesNo} <a id="les-pct" class="${lLearned>=lw.length&&lw.length?'full100':''}">${Math.round(lLearned/Math.max(1,lw.length)*100)}%</a></h4>
+      <div class="xpbar${lLearned>=lw.length&&lw.length?' full':''}" id="les-pbar"><i style="width:${Math.round(lLearned/Math.max(1,lw.length)*100)}%"></i></div>
+      ${railChk}
     </div>
     <div class="xpanel">
       <h4><span class="pi">🫧</span> Tình trạng từ vựng của bạn</h4>
@@ -405,6 +415,16 @@ function pageLesson(id){
 
   shell(main,rail);
   root.querySelectorAll('[data-les]').forEach(b=>b.onclick=()=>{STATE.lesson=b.dataset.les;pageLesson(b.dataset.les);});
+  // Thanh bài học: 1 hàng ngang cuộn được + nút ‹ ›
+  (function(){const strip=$('#xlstabs'),pv=$('#xls-prev'),nx=$('#xls-next');if(!strip)return;
+    const upd=()=>{const max=strip.scrollWidth-strip.clientWidth-2;if(pv)pv.disabled=strip.scrollLeft<=2;if(nx)nx.disabled=strip.scrollLeft>=max;};
+    const step=()=>Math.max(160,strip.clientWidth*0.8);
+    if(pv)pv.onclick=()=>{strip.scrollBy({left:-step(),behavior:'smooth'});};
+    if(nx)nx.onclick=()=>{strip.scrollBy({left:step(),behavior:'smooth'});};
+    strip.addEventListener('scroll',upd,{passive:true});
+    const on=strip.querySelector('.xls.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'});
+    setTimeout(upd,60);
+  })();
   $('#les-audio')&&($('#les-audio').onclick=()=>toast('Audio bài học sẽ bổ sung sau nhé'));
   updateDashStats();
   renderDashCard();
@@ -416,6 +436,19 @@ function pageLesson(id){
     else if(s==='sbt'){ go('exercise'); }
     else if(s==='tuchon'){ go('practice'); }
   });
+  // ---- Đồng bộ trạng thái thật cho 4 bước + bảng tiến độ ----
+  lpStep('ontap',stOntap); lpStep('tumoi',stTumoi);
+  (async()=>{
+    let stSbt='todo', vSbt='Chưa hoàn thành';
+    try{ const snap=await sbtCol().get(); const atts=snap.docs.map(d=>d.data()).filter(a=>Number(a.unit)===lesNo);
+      if(atts.length){ const best=atts.reduce((m,a)=>Math.max(m,a.score100||0),0); stSbt='done'; vSbt=`Đã làm · ${best}/100`; } }catch(e){}
+    lpChk('chk-sbt',stSbt,vSbt); lpStep('sbt',stSbt);
+    let stTc='todo', vTc='Chưa hoàn thành';
+    try{ const ss=await sessCol(STATE.code,STATE.sid).get();
+      const n=ss.docs.filter(d=>(d.data().game||'')!=='review_dash').length;
+      if(n>0){ stTc='done'; vTc=`Đã làm ${n} buổi`; } }catch(e){}
+    lpChk('chk-tuchon',stTc,vTc); lpStep('tuchon',stTc);
+  })();
   maybeOnboard();
 }
 function updateDashStats(){
@@ -868,13 +901,13 @@ async function runPublishedBankQuestion(q){
   const type=q.type||'';
   const practiceKey=({translate_zh_vi:'translate-zhvi',translate_vi_zh:'translate-vizh',sentence_order:'sentence-order',compose_sentence:'compose',read_aloud:'read-aloud'})[type]||type;
   const cfg=practiceSetting(practiceKey);
-  const title=({dictation:'Nghe chép',listen:'Nghe → gõ chữ',hanzi:'Gõ chữ Hán',pinyin:'Gõ pinyin',mean:'Chọn nghĩa',recognize:'Nhận diện từ',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung','translate-zhvi':'Dịch Trung → Việt','translate-vizh':'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu','sentence-order':'Sắp xếp câu',compose_sentence:'Đặt câu',compose:'Đặt câu',read_aloud:'Luyện đọc','read-aloud':'Luyện đọc'})[type]||'Bài tập';
+  const title=({dictation:'Nghe chép chính tả',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc'})[type]||'Bài tập';
   const prompt=q.prompt||q.targetText||'';
   const answerRef=q.referenceAnswer||q.targetText||'';
   const linkedWord=(q.wordIds||[]).map(id=>WORDMAP[id]).find(Boolean)||ALLWORDS.find(w=>w.hanzi===q.targetText)||null;
   const appendLinkedWord=()=>{if(linkedWord){const block=document.createElement('div');block.className='xy-answer-word-block';block.innerHTML=answerWordBlock(linkedWord);fb.appendChild(block);}};
-  const isRead=type==='read_aloud'||type==='read-aloud';
-  const input=isRead?'':`<textarea id="bank-student-answer" class="ansbox" rows="3" style="width:100%;margin-top:12px" placeholder="${['dictation','listen','hanzi'].includes(type)?'Nhập chữ Hán':type==='pinyin'?'Nhập pinyin':(type==='translate_zh_vi'||type==='translate-zhvi')?'Nhập bản dịch tiếng Việt':'Nhập câu trả lời'}"></textarea>`;
+  const isRead=type==='read_aloud';
+  const input=isRead?'':`<textarea id="bank-student-answer" class="ansbox" rows="3" style="width:100%;margin-top:12px" placeholder="${type==='dictation'?'Nghe và nhập chữ Hán':type==='translate_zh_vi'?'Nhập bản dịch tiếng Việt':'Nhập câu trả lời'}"></textarea>`;
   shell(`<div class="card" style="max-width:850px;margin:0 auto">
     <div class="spread"><span class="pill">${esc(title)}</span><button class="linklike" id="bank-student-back">← Quay lại</button></div>
     <h2 style="margin-top:14px">${esc(prompt)}</h2>
@@ -898,16 +931,16 @@ async function runPublishedBankQuestion(q){
       appendLinkedWord();btn.textContent='Đã xem đáp án';return;
     }
     const exact=(q.acceptedAnswers||[]).some(x=>String(x).replace(/\s/g,'')===answer.replace(/\s/g,'')) || (!!answerRef&&answer.replace(/\s/g,'')===answerRef.replace(/\s/g,''));
-    if(['dictation','listen','hanzi','pinyin','cloze','sentence_order','sentence-order'].includes(type)){
+    if(['dictation','cloze','sentence_order'].includes(type)){
       fb.innerHTML=`<div class="opt ${exact?'ok':'no'}">${exact?'✓ Chính xác':'Cần đối chiếu'}<div style="margin-top:6px"><b>Đáp án tham khảo:</b> ${esc(answerRef)}</div></div>`;
       appendLinkedWord();btn.textContent='Đã kiểm tra';return;
     }
     try{
-      const task=(type==='translate_zh_vi'||type==='translate-zhvi')?'zhvi':(type==='translate_vi_zh'||type==='translate-vizh')?'vizh':'';
+      const task=type==='translate_zh_vi'?'zhvi':type==='translate_vi_zh'?'vizh':'';
       let resp;
       if(task){
         resp=await fetch(AI_BASE+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source:prompt,answer,meaning:answerRef})});
-      }else if((type==='compose_sentence'||type==='compose') && q.targetText){
+      }else if(type==='compose_sentence' && q.targetText){
         resp=await fetch(AI_BASE+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:q.targetText,sentence:answer,scene:prompt})});
       }
       if(resp&&resp.ok){
@@ -1277,7 +1310,13 @@ function startGame(game,scope,lid,opts){
     fc.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}};
     const space=e=>{if(e.code!=='Space'||e.repeat||e.isComposing)return;const t=e.target;if(t&&(['INPUT','TEXTAREA','BUTTON'].includes(t.tagName)||t.isContentEditable))return;e.preventDefault();flip();};
     document.addEventListener('keydown',space);
-    if(bunny)bunny.onclick=e=>{e.stopPropagation();playWord(w,false);revealed=false;$('#fc-front').hidden=false;$('#fc-back').hidden=true;$('#fc-rating').hidden=true;fc.classList.remove('is-revealed');toast('🐰 Cùng học lại từ này nhé!');};
+    if(bunny)bunny.onclick=e=>{
+      e.preventDefault();e.stopPropagation();
+      // Nhấn thỏ mở phần xem lại từ hiện tại và hiện các mức tự đánh giá.
+      if(!revealed) reveal();
+      playWord(w,false);
+      toast('🐰 Cùng ôn lại từ này nhé! Hãy chọn mức độ ghi nhớ ở phía dưới.');
+    };
     root.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{
       const g=+b.dataset.g;
       item.card.reviewHistory=Array.isArray(item.card.reviewHistory)?item.card.reviewHistory:[];
@@ -1395,8 +1434,8 @@ async function pageStats(){
       <p class="muted" style="margin-top:12px">Đã học xong <b>${lesDone}/${LESSONS.length}</b> bài · tổng <b>${rev}</b> lượt ôn trong <b>${sess.length}</b> buổi.</p>
     </div>
     <div class="card"><h3>📈 Tiến độ từng bài</h3>
-      <div style="margin-top:10px">${LESSONS.map(l=>{const tot=l.words.length;const mas=l.words.filter(w=>masteryOf(w.id)>=5).length;const pct=Math.round(mas/tot*100);
-        return `<div style="margin-bottom:12px"><div class="spread" style="margin-bottom:5px"><span style="font-weight:800">${esc(l.title)}</span><span class="muted" style="font-weight:800">${mas}/${tot}</span></div><div class="progressbar"><i style="width:${pct}%"></i></div></div>`;}).join('')}</div>
+      <div style="margin-top:10px">${LESSONS.map(l=>{const tot=l.words.length;const learned=l.words.filter(w=>{const c=CARDS[w.id];return c&&(c.seen||0)>0;}).length;const mas=l.words.filter(w=>masteryOf(w.id)>=5).length;const pct=Math.round(learned/tot*100);
+        return `<div style="margin-bottom:12px"><div class="spread" style="margin-bottom:5px"><span style="font-weight:800">${esc(l.title)}</span><span class="muted" style="font-weight:800">${learned}/${tot}${mas?` · thuộc ${mas}`:''}</span></div><div class="progressbar"><i style="width:${pct}%"></i></div></div>`;}).join('')}</div>
     </div>
     <div class="card"><h3>⚠️ Từ cần ôn thêm (${weak.length})</h3>
       ${weak.length?`<div style="margin-top:10px">${weak.slice(0,30).map(w=>`<div class="vrow"><div class="vtop"><span class="vh">${esc(w.hanzi)}</span><span class="vp">${esc(w.pinyin)}</span><span style="margin-left:auto">${mbar(masteryOf(w.id))}</span></div><div class="vvi">${esc(w.vi)}</div></div>`).join('')}</div>
@@ -2062,11 +2101,21 @@ async function tcTests(body){
   async function loadBank(){
     const q=await bankCol(STATE.code).get();
     bank=q.docs.map(d=>({id:d.id,...d.data()}));
+    // Quy trình mới: câu hỏi cũ ở trạng thái nháp được đưa vào sử dụng ngay.
+    const drafts=bank.filter(x=>x.status==='draft');
+    for(let i=0;i<drafts.length;i+=400){
+      const batch=db.batch();
+      drafts.slice(i,i+400).forEach(x=>batch.update(bankCol(STATE.code).doc(x.id),{status:'published',autoApproved:true,updatedAt:now()}));
+      await batch.commit();
+    }
+    if(drafts.length) bank=bank.map(x=>x.status==='draft'?{...x,status:'published',autoApproved:true}:x);
     if(!bank.length && window.XIAOYU_EXERCISES?.items?.length){
       const seed=window.XIAOYU_EXERCISES.items;
-      const batch=db.batch();
-      seed.forEach(x=>batch.set(bankCol(STATE.code).doc(String(x.id)),{...x,createdAt:now(),updatedAt:now(),status:'draft'}));
-      await batch.commit();
+      for(let i=0;i<seed.length;i+=400){
+        const batch=db.batch();
+        seed.slice(i,i+400).forEach(x=>batch.set(bankCol(STATE.code).doc(String(x.id)),{...x,createdAt:now(),updatedAt:now(),status:'published',autoApproved:true}));
+        await batch.commit();
+      }
       const q2=await bankCol(STATE.code).get();
       bank=q2.docs.map(d=>({id:d.id,...d.data()}));
     }
@@ -2077,8 +2126,9 @@ async function tcTests(body){
   let tab='list', filterStatus='all', filterLesson='all', filterType='all';
   let selectedBankIds=new Set();
   const lessonOpts=BANK_LESSON_OPTIONS.map(l=>`<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('');
-  const typeName={dictation:'Nghe chép','translate-zhvi':'Dịch Trung → Việt','translate-vizh':'Dịch Việt → Trung',cloze:'Điền từ','sentence-order':'Sắp xếp câu',compose:'Đặt câu','read-aloud':'Luyện đọc',recognize:'Nhận diện từ',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',listen:'Nghe → gõ chữ',mean:'Chọn nghĩa',flash:'Thẻ lật'};
-  const statusName={draft:'Bản nháp',published:'Đã phát hành',rejected:'Đã từ chối'};
+  const typeName={dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt','translate-zhvi':'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung','translate-vizh':'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu','sentence-order':'Sắp xếp câu',compose_sentence:'Đặt câu',compose:'Đặt câu',read_aloud:'Luyện đọc','read-aloud':'Luyện đọc',recognize:'Nhận diện nghĩa',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',listen:'Nghe → gõ chữ',mean:'Chọn nghĩa',flash:'Thẻ lật'};
+  const statusName={draft:'Đang sử dụng',published:'Đang sử dụng',rejected:'Đã từ chối'};
+  const canonicalBankType=t=>({flashcard:'flash',flashcards:'flash',vocabulary:'flash',vocab:'flash',flash_card:'flash','thẻ lật':'flash'}[String(t||'').toLowerCase()]||t);
   function render(){
     const tabs=[['list','Bài kiểm tra'],['crit','Đánh giá theo tiêu chí'],['bank','Ngân hàng câu hỏi'],['settings','Thiết lập luyện tập']];
     let inner='', list=[];
@@ -2090,15 +2140,15 @@ async function tcTests(body){
     }else if(tab==='settings'){
       inner=`<h3>Thiết lập riêng cho từng dạng luyện tập</h3><p class="muted">Các lựa chọn dưới đây chỉ áp dụng trước khi học viên trả lời. Sau khi kiểm tra, hệ thống luôn hiển thị chữ Hán, pinyin, nghĩa tiếng Việt và câu ví dụ nếu có.</p><div class="tbl-wrap"><table><thead><tr><th>Dạng luyện tập</th><th>Chữ Hán</th><th>Pinyin</th><th>Nghĩa</th><th>Ví dụ</th><th>Audio</th><th>Tự phát</th><th>Nghe chậm</th></tr></thead><tbody>${PRACTICE_TYPES.map(([k,n])=>{const c=practiceSetting(k);return `<tr><td><b>${n}</b></td>${['showHanzi','showPinyin','showMeaning','showExample','audio','autoPlay','slowAudio'].map(f=>`<td><input type="checkbox" data-ps-type="${k}" data-ps-field="${f}" ${c[f]?'checked':''}></td>`).join('')}</tr>`;}).join('')}</tbody></table></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="save-practice-settings">Lưu thiết lập cho lớp</button></div>`;
     }else{
-      list=bank.filter(q=>(filterStatus==='all'||q.status===filterStatus)&&(filterLesson==='all'||(q.lessonIds||[]).includes(filterLesson))&&(filterType==='all'||q.type===filterType));
+      list=bank.filter(q=>((filterStatus==='all')||(filterStatus==='published'&&(q.status==='published'||q.status==='draft'))||(filterStatus==='rejected'&&q.status==='rejected'))&&(filterLesson==='all'||(q.lessonIds||[]).includes(filterLesson))&&(filterType==='all'||canonicalBankType(q.type)===canonicalBankType(filterType)));
       const counts={draft:bank.filter(x=>x.status==='draft').length,published:bank.filter(x=>x.status==='published').length,rejected:bank.filter(x=>x.status==='rejected').length};
       inner=`<div class="grid cols3" style="margin-bottom:12px">
         <div class="stat"><b>${bank.length}</b><span>TỔNG CÂU HỎI</span></div>
-        <div class="stat"><b>${counts.draft}</b><span>BẢN NHÁP</span></div>
-        <div class="stat"><b>${counts.published}</b><span>ĐÃ PHÁT HÀNH</span></div>
+        <div class="stat"><b>${counts.published+counts.draft}</b><span>ĐANG SỬ DỤNG</span></div>
+        <div class="stat"><b>${counts.rejected}</b><span>ĐÃ TỪ CHỐI</span></div>
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">
-        <select id="bank-status" class="ansbox"><option value="all">Tất cả trạng thái</option><option value="draft">Bản nháp</option><option value="published">Đã phát hành</option><option value="rejected">Đã từ chối</option></select>
+        <select id="bank-status" class="ansbox"><option value="all">Tất cả câu hỏi</option><option value="published">Đang sử dụng</option><option value="rejected">Đã từ chối</option></select>
         <select id="bank-lesson" class="ansbox"><option value="all">Tất cả bài học</option>${lessonOpts}</select>
         <select id="bank-type" class="ansbox"><option value="all">Tất cả dạng bài</option>${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
         <button class="btn sm" id="bank-refresh">↻ Làm mới</button>
@@ -2108,21 +2158,21 @@ async function tcTests(body){
       <div class="row" style="gap:7px;flex-wrap:wrap;margin:8px 0 12px;padding:10px;background:#f3f8ff;border:1px solid #d7e7f7;border-radius:12px">
         <label style="display:flex;align-items:center;gap:7px;font-weight:700"><input type="checkbox" id="bank-select-all" ${list.length && list.every(q=>selectedBankIds.has(q.id))?'checked':''}> Chọn tất cả (${list.length})</label>
         <span class="muted" id="bank-selected-count">Đã chọn ${list.filter(q=>selectedBankIds.has(q.id)).length}</span>
-        <button class="btn sm" id="bank-bulk-publish">Phát hành đã chọn</button>
-        <button class="btn sm" id="bank-bulk-withdraw">Thu hồi đã chọn</button>
+        
+        
         <button class="btn sm" id="bank-bulk-edit">Sửa hàng loạt</button>
         <button class="btn sm" id="bank-bulk-delete" style="background:#dc4c55;color:white">Xóa đã chọn</button>
       </div>
-      <div class="muted" style="font-size:.84rem;margin-bottom:10px">Chỉ câu có trạng thái <b>Đã phát hành</b> mới được đồng bộ sang Trung tâm luyện tập của học viên trong lớp này.</div>
+      <div class="muted" style="font-size:.84rem;margin-bottom:10px">Câu hỏi tải lên được đưa vào sử dụng ngay trong lớp. Nếu câu nào không phù hợp, giáo viên có thể xóa trực tiếp.</div>
       <div class="tbl-wrap"><table><thead><tr><th>Chọn</th><th>Bài</th><th>Dạng</th><th>Nội dung</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${list.map(q=>`<tr>
         <td><input type="checkbox" class="bank-select" data-id="${esc(q.id)}" ${selectedBankIds.has(q.id)?'checked':''}></td>
         <td>${esc((q.lessonIds||[]).join(', ')||'—')}</td><td>${esc(typeName[q.type]||q.type||'—')}</td>
         <td style="min-width:220px"><b>${esc(q.prompt||q.targetText||'—')}</b><div class="muted" style="font-size:.8rem">${esc(q.referenceAnswer||q.targetText||'')}</div></td>
-        <td><span class="chip ${q.status==='published'?'g':q.status==='rejected'?'n':'y'}">${esc(statusName[q.status]||q.status)}</span></td>
-        <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn sm bank-edit" data-id="${esc(q.id)}">Sửa</button>${q.status!=='published'?`<button class="btn sm bank-publish" data-id="${esc(q.id)}">Phát hành</button>`:`<button class="btn sm bank-unpublish" data-id="${esc(q.id)}">Thu hồi</button>`}<button class="btn sm bank-reject" data-id="${esc(q.id)}">Từ chối</button></div></td>
+        <td><span class="chip ${q.status==='published'?'g':q.status==='rejected'?'n':'y'}">${esc(statusName[q.status]||'Đang sử dụng')}</span></td>
+        <td><div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn sm bank-edit" data-id="${esc(q.id)}">Sửa</button><button class="btn sm bank-delete-one" data-id="${esc(q.id)}" style="background:#dc4c55;color:#fff">Xóa</button></div></td>
       </tr>`).join('')||`<tr><td colspan="6" class="muted center">Không có câu hỏi phù hợp bộ lọc.</td></tr>`}</tbody></table></div>`;
     }
-    body.innerHTML=`<div class="tc-head"><div class="tc-tabs">${tabs.map(([k,l])=>`<button class="tc-tab ${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${tab==='list'?'<button class="btn sm" id="seed">➕ Tạo đề mẫu</button>':''}</div><div class="soft" style="padding:10px">${inner}</div><p class="muted" style="margin-top:8px;font-size:.82rem">Ngân hàng câu hỏi được lưu theo lớp trên Firebase. Học viên chỉ nhận câu đã phát hành; bản nháp và câu bị từ chối không được đưa vào luyện tập.</p>`;
+    body.innerHTML=`<div class="tc-head"><div class="tc-tabs">${tabs.map(([k,l])=>`<button class="tc-tab ${k===tab?'on':''}" data-t="${k}">${l}</button>`).join('')}</div>${tab==='list'?'<button class="btn sm" id="seed">➕ Tạo đề mẫu</button>':''}</div><div class="soft" style="padding:10px">${inner}</div><p class="muted" style="margin-top:8px;font-size:.82rem">Ngân hàng câu hỏi được lưu theo lớp trên Firebase. Câu hỏi tải lên được phát hành ngay; giáo viên có thể chỉnh sửa hoặc xóa câu không phù hợp.</p>`;
     body.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();});
     const sd=$('#seed'); if(sd)sd.onclick=seedSampleTest;
     body.querySelectorAll('.del').forEach(b=>b.onclick=async()=>{if(!confirm('Xóa bài kiểm tra này?'))return;try{await testsCol(STATE.code).doc(b.dataset.id).delete();toast('Đã xóa');tcTests(body);}catch(e){toast(authErr(e));}});
@@ -2165,19 +2215,16 @@ async function tcTests(body){
           render();
         }catch(e){console.error('Question bank bulk action failed',e);toast(`${label} thất bại: ${authErr(e)}`);}
       };
-      const bulkStatus=async status=>runBulk(status==='published'?'Phát hành':'Thu hồi',async ids=>{
-        for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.update(bankCol(STATE.code).doc(id),{status,updatedAt:now()}));await batch.commit();}
-      });
-      const pub=body.querySelector('#bank-bulk-publish');if(pub)pub.onclick=()=>bulkStatus('published');
-      const wd=body.querySelector('#bank-bulk-withdraw');if(wd)wd.onclick=()=>bulkStatus('draft');
       const del=body.querySelector('#bank-bulk-delete');if(del)del.onclick=()=>runBulk('Xóa',async ids=>{
         for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>batch.delete(bankCol(STATE.code).doc(id)));await batch.commit();}
       });
       const edit=body.querySelector('#bank-bulk-edit');if(edit)edit.onclick=()=>{const ids=chosen();if(!ids.length){toast('Bạn chưa chọn câu hỏi nào. Hãy tích chọn câu hỏi trước.');return;}bulkEditBankQuestions(ids);};
       body.querySelectorAll('.bank-edit').forEach(b=>b.onclick=()=>editBankQuestion(bank.find(q=>q.id===b.dataset.id)));
-      body.querySelectorAll('.bank-publish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'published'));
-      body.querySelectorAll('.bank-unpublish').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'draft'));
-      body.querySelectorAll('.bank-reject').forEach(b=>b.onclick=()=>setBankStatus(b.dataset.id,'rejected'));
+      body.querySelectorAll('.bank-delete-one').forEach(b=>b.onclick=async()=>{
+        if(!confirm('Xóa câu hỏi này khỏi ngân hàng?'))return;
+        try{await bankCol(STATE.code).doc(b.dataset.id).delete();bank=bank.filter(x=>x.id!==b.dataset.id);selectedBankIds.delete(b.dataset.id);render();toast('Đã xóa câu hỏi');}
+        catch(e){toast('Không xóa được: '+authErr(e));}
+      });
     }
   }
   async function setBankStatus(id,status){
@@ -2187,16 +2234,19 @@ async function tcTests(body){
   function bulkEditBankQuestions(ids){
     const overlay=document.createElement('div');overlay.className='modal-backdrop';
     overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,35,55,.48);display:flex;align-items:center;justify-content:center;padding:16px';
-    overlay.innerHTML=`<div class="modal" style="background:#fff;width:min(560px,96vw);max-height:90vh;overflow:auto;padding:22px;border-radius:18px;box-shadow:0 18px 60px #10243b44"><div class="spread"><h3>Sửa hàng loạt (${ids.length} câu)</h3><button class="linklike" id="bulk-close">✕</button></div><p class="muted">Chỉ cập nhật những trường bạn chọn. Để nguyên lựa chọn “Không thay đổi” nếu muốn giữ dữ liệu hiện tại.</p><label>Dạng bài</label><select id="bulk-type" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><label style="display:block;margin-top:12px">Bài học</label><select id="bulk-lesson" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${BANK_LESSON_SELECT}</select><label style="display:block;margin-top:12px">Trạng thái</label><select id="bulk-status" class="ansbox" style="width:100%"><option value="">Không thay đổi</option><option value="draft">Bản nháp / Thu hồi</option><option value="published">Đã phát hành</option><option value="rejected">Từ chối</option></select><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" id="bulk-save">Áp dụng cho ${ids.length} câu</button></div></div>`;
+    overlay.innerHTML=`<div class="modal" style="background:#fff;width:min(560px,96vw);max-height:90vh;overflow:auto;padding:22px;border-radius:18px;box-shadow:0 18px 60px #10243b44"><div class="spread"><h3>Sửa hàng loạt (${ids.length} câu)</h3><button class="linklike" id="bulk-close">✕</button></div><p class="muted">Chỉ cập nhật những trường bạn chọn. Để nguyên lựa chọn “Không thay đổi” nếu muốn giữ dữ liệu hiện tại.</p><label>Dạng bài</label><select id="bulk-type" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><label style="display:block;margin-top:12px">Bài học</label><select id="bulk-lesson" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${BANK_LESSON_SELECT}</select><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" id="bulk-save">Áp dụng cho ${ids.length} câu</button></div></div>`;
     document.body.appendChild(overlay);const $m=x=>overlay.querySelector(x);const close=()=>overlay.remove();$m('#bulk-close').onclick=close;
-    $m('#bulk-save').onclick=async()=>{const type=$m('#bulk-type').value,lesson=$m('#bulk-lesson').value,status=$m('#bulk-status').value;if(!type&&!lesson&&!status){toast('Hãy chọn ít nhất một trường cần thay đổi');return;}try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>{const patch={updatedAt:now()};if(type)patch.type=type;if(lesson)patch.lessonIds=[lesson];if(status)patch.status=status;batch.update(bankCol(STATE.code).doc(id),patch);});await batch.commit();}close();await loadBank();toast('Đã cập nhật hàng loạt');render();}catch(e){toast('Không cập nhật được: '+authErr(e));}};
+    $m('#bulk-save').onclick=async()=>{const type=$m('#bulk-type').value,lesson=$m('#bulk-lesson').value;if(!type&&!lesson){toast('Hãy chọn ít nhất một trường cần thay đổi');return;}try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>{const patch={updatedAt:now()};if(type)patch.type=type;if(lesson)patch.lessonIds=[lesson];batch.update(bankCol(STATE.code).doc(id),patch);});await batch.commit();}close();await loadBank();toast('Đã cập nhật hàng loạt');render();}catch(e){toast('Không cập nhật được: '+authErr(e));}};
   }
   async function openBankImport(){
     const overlay=document.createElement('div');overlay.className='modal-backdrop xy-bank-overlay';
     overlay.innerHTML=`<section class="xy-bank-modal" role="dialog" aria-modal="true" aria-label="Thêm câu hỏi">
       <header class="xy-bank-modal-head"><div><span class="xy-bank-kicker">NGÂN HÀNG CÂU HỎI</span><h3>Thêm câu hỏi</h3><p>Nhập thủ công hoặc tải tài liệu để tách thành nhiều câu hỏi.</p></div><button class="xy-icon-close" id="bi-close" aria-label="Đóng">×</button></header>
       <div class="xy-bank-modal-body">
-        <div class="xy-upload-panel"><div class="xy-upload-icon">⇧</div><div><b>Tải tài liệu từ máy tính</b><p>Hỗ trợ Excel (.xlsx, .xls), CSV, Word (.docx), PDF có thể chọn văn bản.</p><label class="btn xy-upload-btn" for="bi-file">Chọn tệp tải lên</label><input id="bi-file" type="file" accept=".xlsx,.xls,.csv,.docx,.pdf" hidden><span id="bi-file-name" class="xy-file-name">Chưa chọn tệp</span></div></div>
+        <div class="xy-upload-panel" style="align-items:flex-start"><div class="xy-upload-icon">📁</div><div style="width:100%"><b>Nhập tự động toàn bộ ngân hàng Excel</b><p>Chọn thư mục gốc đã giải nén: Dạng bài → HSK → Bài XX. Website tự đọc và phân loại từng file.</p><label class="btn xy-upload-btn" for="bi-folder">📁 Chọn cả thư mục ngân hàng</label><input id="bi-folder" type="file" webkitdirectory directory multiple accept=".xlsx,.xls" hidden><span id="bi-folder-name" class="xy-file-name">Chưa chọn thư mục</span><div id="bi-folder-preview" class="xy-import-preview" hidden></div></div></div>
+        <div class="xy-import-hint">Tự nhận diện dạng bài, cấp độ và bài học từ đường dẫn thư mục/tên file; đồng thời đọc các cột ID, câu hỏi, đáp án, pinyin, từ loại, nghĩa và giải thích trong Excel. Các câu nhập mới được lưu ở trạng thái bản nháp để giáo viên kiểm tra trước khi phát hành.</div>
+        <div class="xy-bank-divider"><span>HOẶC TẢI MỘT TỆP / NHẬP THỦ CÔNG</span></div>
+        <div class="xy-upload-panel"><div class="xy-upload-icon">⇧</div><div><b>Tải một tài liệu riêng lẻ</b><p>Hỗ trợ Excel, CSV, Word và PDF như trước đây.</p><label class="btn xy-upload-btn" for="bi-file">Chọn tệp tải lên</label><input id="bi-file" type="file" accept=".xlsx,.xls,.csv,.docx,.pdf" hidden><span id="bi-file-name" class="xy-file-name">Chưa chọn tệp</span></div></div>
         <div class="xy-import-hint">Có đủ phạm vi HSK1 (15 bài), HSK2 (15 bài) và HSK3 3.0 (18 bài). Hãy chọn đúng cấp độ/bài học khớp với file đang tải lên. Excel/CSV nên có các cột <b>Nội dung câu hỏi</b>, <b>Đáp án</b>, <b>Giải thích</b>.</div>
         <div class="xy-bank-divider"><span>HOẶC NHẬP THỦ CÔNG</span></div>
         <div class="xy-bank-form-grid"><label>Bài học<select id="b-lesson" class="ansbox">${BANK_LESSON_SELECT}</select></label><label>Dạng bài<select id="b-type" class="ansbox">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div>
@@ -2204,57 +2254,183 @@ async function tcTests(body){
         <label class="xy-bank-field">Đáp án / nội dung tham khảo<textarea id="b-answer" class="ansbox" rows="2" placeholder="Nhập đáp án đúng hoặc nội dung tham khảo..."></textarea></label>
         <div class="xy-bank-form-grid"><label>Từ mục tiêu (nếu có)<input id="b-target" class="ansbox" placeholder="Ví dụ: 机场"></label><label>Giải thích (không bắt buộc)<input id="b-explain" class="ansbox" placeholder="Ghi chú / giải thích đáp án"></label></div>
         <div id="bi-preview" class="xy-import-preview" hidden></div>
-      </div><footer class="xy-bank-modal-foot"><button class="btn btn-light" id="bi-cancel">Hủy</button><button class="btn" id="b-save">Lưu bản nháp</button></footer>
+      </div><footer class="xy-bank-modal-foot"><button class="btn btn-light" id="bi-cancel">Hủy</button><button class="btn" id="b-save">Thêm và phát hành</button></footer>
     </section>`;
     document.body.appendChild(overlay);const $m=id=>overlay.querySelector(id);const close=()=>overlay.remove();$m('#bi-close').onclick=close;$m('#bi-cancel').onclick=close;
+    // Bulk Excel folder import: infer exercise type / level / lesson from relative path,
+    // and use workbook metadata columns as a reliable fallback.
+    const bulkInput=$m('#bi-folder'), bulkPreview=$m('#bi-folder-preview');
+    const folderTypeMap={
+      'nhan dien tu':'recognize','nhan dien nghia':'recognize','nhan dien':'recognize',
+      'dien tu':'cloze','go chu han':'hanzi','the lat':'flash','chon nghia':'mean',
+      'dat cau':'compose','luyen doc':'read-aloud','nghe go chu':'listen',
+      'dich viet trung':'translate-vizh','go pinyin':'pinyin','nghe chep':'dictation',
+      'dich trung viet':'translate-zhvi','sap xep cau':'sentence-order'
+    };
+    const foldNorm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase().replace(/[→–—]/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+    const inferBulkMeta=(file,headers,rows)=>{
+      const path=(file.webkitRelativePath||file.name).replace(/\\/g,'/');
+      const parts=path.split('/').filter(Boolean);
+      const typePart=parts.length>1?parts[parts.length-3]:'';
+      const levelPart=parts.find(x=>/^hsk\s*[123]/i.test(x))||'';
+      const lessonPart=parts.find(x=>/^bai[\s_-]*\d+/i.test(x))||file.name;
+      let type=folderTypeMap[foldNorm(typePart)]||'';
+      if(!type){
+        const raw=headers[1]||headers[0]||'';
+        type=folderTypeMap[foldNorm(raw)]||'';
+      }
+      const levelMatch=(levelPart+' '+headers.join(' ')+' '+rows.slice(0,3).flat().join(' ')).match(/HSK\s*([123])/i);
+      const level=levelMatch?'HSK'+levelMatch[1]:'';
+      const lessonMatch=(lessonPart+' '+headers.join(' ')+' '+rows.slice(0,3).flat().join(' ')).match(/(?:Bài|Bai|Lesson|L)\s*[_-]?\s*(\d+)/i);
+      const lessonNo=lessonMatch?Number(lessonMatch[1]):0;
+      return {type,level,lessonNo,path};
+    };
+    const parseBulkWorkbook=async file=>{
+      const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+      const sheet=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+      const norm=v=>foldNorm(v).replace(/\s+/g,' ');
+      let hi=rows.slice(0,20).findIndex(r=>{
+        const h=r.map(norm);
+        return h.some(x=>x==='id')&&h.some(x=>x.includes('dang bai'))&&h.some(x=>x.includes('cap do'))&&h.some(x=>x==='bai')&&h.some(x=>x.includes('cau hoi'));
+      });
+      if(hi<0) hi=rows.slice(0,20).findIndex(r=>r.map(norm).some(x=>x.includes('cau hoi noi dung')));
+      if(hi<0) throw new Error('Không tìm thấy hàng tiêu đề chuẩn trong '+file.name);
+      const headers=rows[hi].map(norm), col=(...keys)=>headers.findIndex(h=>keys.some(k=>h===norm(k)||h.includes(norm(k))));
+      const ix={
+        id:col('ID'),type:col('Dạng bài'),level:col('Cấp độ'),lesson:col('Bài'),
+        prompt:col('Câu hỏi / Nội dung','Nội dung câu hỏi','Câu hỏi'),
+        answer:col('Đáp án','Đáp án đúng'),pinyin:col('Pinyin'),pos:col('Từ loại'),
+        meaning:col('Nghĩa tiếng Việt','Nghĩa'),explain:col('Giải thích / Ngữ pháp','Giải thích'),
+        target:col('Từ vựng trọng tâm','Từ mục tiêu'),source:col('Nguồn / Ghi chú')
+      };
+      if(ix.prompt<0||ix.answer<0) throw new Error('Thiếu cột câu hỏi hoặc đáp án trong '+file.name);
+      const meta=inferBulkMeta(file,rows[hi],rows.slice(hi+1));
+      const typeFromSheet=ix.type>=0?String(rows[hi+1]?.[ix.type]||'').trim():'';
+      const levelFromSheet=ix.level>=0?String(rows[hi+1]?.[ix.level]||'').trim():'';
+      const lessonFromSheet=ix.lesson>=0?String(rows[hi+1]?.[ix.lesson]||'').trim():'';
+      const type=meta.type||folderTypeMap[foldNorm(typeFromSheet)]||'';
+      const levelMatch=(meta.level+' '+levelFromSheet).match(/HSK\s*([123])/i);
+      const level=levelMatch?'HSK'+levelMatch[1]:'';
+      const lessonMatch=(String(lessonFromSheet)+' '+meta.path).match(/(?:Bài|Bai|Lesson|L)[\s_-]*(\d+)/i);
+      const lessonNo=meta.lessonNo||(lessonMatch?Number(lessonMatch[1]):0);
+      if(!type) throw new Error('Không nhận diện được dạng bài từ thư mục '+meta.path);
+      if(!level||!lessonNo) throw new Error('Không nhận diện được cấp độ/bài học từ thư mục '+meta.path);
+      const lessonId=level+'-L'+lessonNo;
+      const data=rows.slice(hi+1).filter(r=>String(r[ix.prompt]??'').trim()).map((r,i)=>{
+        const prompt=String(r[ix.prompt]??'').trim(), answer=String(r[ix.answer]??'').trim();
+        const rawId=ix.id>=0?String(r[ix.id]??'').trim():'';
+        const rawTarget=ix.target>=0?String(r[ix.target]??'').trim():'';
+        return {
+          id:'BULK-'+(rawId||[type,level,lessonNo,i+1].join('-')).replace(/[^A-Za-z0-9_-]/g,'-'),
+          lessonIds:[lessonId],wordIds:[],
+          skill:type.includes('translate')?'translation':type==='dictation'||type==='listen'?'listening':type==='read-aloud'?'speaking':'usage',
+          type,difficulty:2,prompt,referenceAnswer:answer,targetText:rawTarget||prompt,
+          pinyin:ix.pinyin>=0?String(r[ix.pinyin]??'').trim():'',
+          partOfSpeech:ix.pos>=0?String(r[ix.pos]??'').trim():'',
+          meaning:ix.meaning>=0?String(r[ix.meaning]??'').trim():'',
+          acceptedAnswers:answer?[answer]:[],
+          audioText:(type==='dictation'||type==='listen')?(answer||prompt):'',
+          explanation:ix.explain>=0?String(r[ix.explain]??'').trim():'',
+          sourceType:'teacher-bulk-import',sourceFile:file.name,sourceRow:i+hi+2,
+          status:'draft',autoApproved:false,createdAt:now(),updatedAt:now()
+        };
+      });
+      if(!data.length) throw new Error('File không có câu hỏi hợp lệ: '+file.name);
+      return {file:file.name,type,level,lessonId,count:data.length,items:data};
+    };
+    let bulkParsed=[];
+    bulkInput.onchange=async e=>{
+      const files=Array.from(e.target.files||[]).filter(f=>/\.(xlsx|xls)$/i.test(f.name));
+      if(!files.length)return;
+      $m('#bi-folder-name').textContent='Đang đọc '+files.length+' file Excel…';
+      bulkPreview.hidden=false;bulkPreview.textContent='Đang phân tích thư mục, vui lòng chờ…';
+      try{
+        await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',()=>!!window.XLSX);
+        bulkParsed=[];const errors=[];
+        for(const file of files){try{bulkParsed.push(await parseBulkWorkbook(file));}catch(err){errors.push(file.webkitRelativePath||file.name+': '+err.message);}}
+        const total=bulkParsed.reduce((n,x)=>n+x.count,0);
+        const groups={};bulkParsed.forEach(x=>{const k=x.type+'|'+x.level+'|'+x.lessonId;(groups[k]??={type:x.type,level:x.level,lessonId:x.lessonId,files:0,count:0});groups[k].files++;groups[k].count+=x.count;});
+        $m('#bi-folder-name').textContent='Đã chọn '+files.length+' file Excel';
+        bulkPreview.innerHTML=`<div class="spread"><b>Đã đọc ${bulkParsed.length}/${files.length} file · ${total.toLocaleString('vi-VN')} câu hỏi</b><span>${errors.length?'Có '+errors.length+' file lỗi':'Không có file lỗi'}</span></div><div class="xy-preview-list">${Object.values(groups).slice(0,12).map(g=>`<div><b>${esc(typeName[g.type]||g.type)} · ${esc(g.level)} · ${esc(g.lessonId)}</b><small>${g.files} file · ${g.count} câu</small></div>`).join('')}${Object.keys(groups).length>12?`<small>… và ${Object.keys(groups).length-12} nhóm khác</small>`:''}${errors.slice(0,5).map(x=>`<small style="color:#b45309">Lỗi: ${esc(x)}</small>`).join('')}</div><button class="btn" id="bi-bulk-save" ${!total?'disabled':''}>Nhập ${total.toLocaleString('vi-VN')} câu vào bản nháp</button>`;
+        $m('#bi-bulk-save')?.addEventListener('click',async()=>{
+          const all=bulkParsed.flatMap(x=>x.items);
+          if(!all.length)return;
+          const btn=$m('#bi-bulk-save');btn.disabled=true;btn.textContent='Đang lưu…';
+          try{
+            for(let i=0;i<all.length;i+=400){
+              const batch=db.batch();
+              all.slice(i,i+400).forEach(item=>{const {id,...doc}=item;batch.set(bankCol(STATE.code).doc(id),doc,{merge:true});});
+              await batch.commit();
+            }
+            await loadBank();close();render();toast('Đã nhập '+all.length.toLocaleString('vi-VN')+' câu vào bản nháp.');
+          }catch(err){btn.disabled=false;btn.textContent='Thử lưu lại';toast('Không lưu được: '+authErr(err));}
+        });
+      }catch(err){bulkPreview.textContent='Không đọc được thư mục: '+(err.message||err);$m('#bi-folder-name').textContent='Có lỗi khi đọc thư mục';}
+    };
+
     const lessonSelect=$m('#b-lesson'),typeSelect=$m('#b-type');let imported=[];
     const loadScript=(src,test)=>new Promise((resolve,reject)=>{if(test()){resolve();return;}const el=document.createElement('script');el.src=src;el.onload=()=>test()?resolve():reject(new Error('Không tải được thư viện đọc tệp'));el.onerror=()=>reject(new Error('Không thể tải thư viện đọc tệp. Kiểm tra kết nối mạng.'));document.head.appendChild(el);});
     const parseCSV=text=>{const rows=[];let row=[],cell='',q=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'&&text[i+1]==='"'&&q){cell+='"';i++;}else if(c==='"')q=!q;else if((c===','||c===';'||c==='\t')&&!q){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell='';}else cell+=c;}row.push(cell);if(row.some(x=>x.trim()))rows.push(row);return rows;};
-    const normalizeRows=rows=>{
+    const normalizeRows=(rows,selectedType='flash',selectedLesson='')=>{
       if(!rows.length)return[];
-      const norm=x=>String(x||'').trim().toLowerCase();
-      const head=rows[0].map(norm);
-      const find=keys=>head.findIndex(h=>keys.some(k=>h===norm(k)||h.includes(norm(k))));
-      const typeCol=find(['Dạng bài']),levelCol=find(['Cấp độ']),lessonCol=find(['Bài']);
-      const promptCol=find(['Câu hỏi / Nội dung','Nội dung câu hỏi']);
-      const answerCol=find(['Đáp án']);
-      const explainCol=find(['Giải thích / Ngữ pháp']);
-      const vocabCol=find(['Từ vựng trọng tâm']);
-      if(typeCol>=0&&levelCol>=0&&lessonCol>=0&&promptCol>=0&&answerCol>=0){
-        const typeMap={'Chọn nghĩa':'mean','Thẻ lật':'flash','Nghe → gõ chữ':'listen','Gõ chữ Hán':'hanzi','Gõ pinyin':'pinyin','Nghe chép':'dictation','Dịch Trung → Việt':'translate-zhvi','Dịch Việt → Trung':'translate-vizh','Điền từ':'cloze','Sắp xếp câu':'sentence-order','Đặt câu':'compose','Luyện đọc':'read-aloud','Nhận diện từ':'recognize'};
-        return rows.slice(1).map(r=>{
-          const label=String(r[typeCol]||'').trim();
-          const level=String(r[levelCol]||'').trim();
-          const lessonText=String(r[lessonCol]||'').trim();
-          const n=(lessonText.match(/\d+/)||[])[0];
-          const prefix=level.includes('HSK3')?'HSK3':level.replace(/\s+/g,'');
-          const lessonId=n?`${prefix}-L${Number(n)}`:'';
-          const prompt=String(r[promptCol]||'').trim();
-          const answer=String(r[answerCol]||'').trim();
-          const type=typeMap[label]||'';
-          if(!type||type==='flash'||!prompt||!answer||!lessonId)return null;
-          return {prompt,answer,explanation:String(r[explainCol]||'').trim(),type,lessonId,level,lessonText,targetText:answer,wordText:String(r[vocabCol]||'').trim(),autoMapped:true};
-        }).filter(Boolean);
-      }
-      const pi=find(['nội dung câu hỏi','câu hỏi','đề bài','prompt','question','题目','内容']);
-      const ai=find(['đáp án','đáp an','answer','参考答案','答案']);
-      const ei=find(['giải thích','explanation','说明']);
-      const hasHeader=pi>=0||ai>=0;const data=hasHeader?rows.slice(1):rows;
-      return data.map(r=>({prompt:String(r[hasHeader&&pi>=0?pi:0]||'').trim(),answer:String(r[hasHeader&&ai>=0?ai:1]||'').trim(),explanation:String(r[hasHeader&&ei>=0?ei:-1]||'').trim(),autoMapped:false})).filter(x=>x.prompt);
+      const norm=v=>String(v??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      const scan=rows.slice(0,15).map(r=>r.map(norm));
+      let hi=scan.findIndex(h=>{
+        const vocab=h.some(x=>x.includes('tu vung')||x.includes('hanzi')||x.includes('chinese word')||x.includes('词语')||x.includes('生词'));
+        const meaning=h.some(x=>x.includes('nghia')||x.includes('meaning')||x.includes('越南语'));
+        const prompt=h.some(x=>x.includes('noi dung cau hoi')||x==='cau hoi'||x==='prompt'||x==='question'||x==='题目');
+        const answer=h.some(x=>x.includes('dap an')||x==='answer'||x.includes('参考答案')||x==='答案');
+        return (vocab&&meaning)||(prompt&&answer);
+      });
+      if(hi<0)hi=0;
+      const head=scan[hi],find=terms=>head.findIndex(h=>terms.some(k=>h.includes(norm(k))));
+      const wordI=find(['từ vựng','từ mới','chữ hán','hanzi','chinese word','词语','生词']);
+      const pyI=find(['pinyin','phiên âm']);
+      const posI=find(['từ loại','loại từ','part of speech']);
+      const meaningI=find(['nghĩa tiếng việt','nghĩa','meaning','越南语意思']);
+      const lessonI=find(['bài học','bài','lesson','课次']);
+      const exampleI=find(['ví dụ','例句','example']);
+      const exViI=find(['dịch ví dụ','nghĩa ví dụ','example translation']);
+      const promptI=find(['nội dung câu hỏi','câu hỏi','đề bài','prompt','question','题目']);
+      const answerI=find(['đáp án','đáp an','answer','参考答案','答案']);
+      const explainI=find(['giải thích','explanation','说明']);
+      const isVocab=wordI>=0&&meaningI>=0;
+      const data=rows.slice(hi+1);
+      const prefix=(String(selectedLesson||'').match(/^(HSK[123])/i)||[])[1]||'';
+      return data.map(r=>{
+        if(isVocab){
+          const prompt=String(r[wordI]??'').trim(),answer=String(r[meaningI]??'').trim();
+          if(!prompt||!answer)return null;
+          const rawLesson=lessonI>=0?String(r[lessonI]??'').trim():'';
+          const lessonNo=(rawLesson.match(/\d+/)||[])[0];
+          const lessonId=lessonNo&&prefix?`${prefix}-L${Number(lessonNo)}`:selectedLesson;
+          return {prompt,answer,meaning:answer,pinyin:String(r[pyI]??'').trim(),partOfSpeech:String(r[posI]??'').trim(),
+            example:String(r[exampleI]??'').trim(),exampleTranslation:String(r[exViI]??'').trim(),
+            lessonId,isVocabularyCard:true};
+        }
+        const prompt=String(r[promptI>=0?promptI:0]??'').trim();
+        const answer=String(r[answerI>=0?answerI:1]??'').trim();
+        if(!prompt)return null;
+        const rawLesson=lessonI>=0?String(r[lessonI]??'').trim():'';
+        const lessonNo=(rawLesson.match(/\d+/)||[])[0];
+        return {prompt,answer,explanation:String(r[explainI]??'').trim(),
+          lessonId:lessonNo&&prefix?`${prefix}-L${Number(lessonNo)}`:selectedLesson};
+      }).filter(Boolean);
     };
-    async function readFile(file){const ext=file.name.split('.').pop().toLowerCase();if(ext==='csv'){return normalizeRows(parseCSV(await file.text()));}
-      if(ext==='xlsx'||ext==='xls'){await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',()=>!!window.XLSX);const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const preferred=wb.SheetNames.find(n=>/toàn bộ câu hỏi|câu hỏi/i.test(n));const sheetName=preferred||wb.SheetNames.find(n=>/câu hỏi|question|import/i.test(n))||wb.SheetNames[0];return normalizeRows(XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1,defval:''}));}
-      if(ext==='docx'){await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js',()=>!!window.mammoth);const r=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});const lines=r.value.split(/\n+/).map(x=>x.trim()).filter(Boolean);return lines.map(line=>{const parts=line.split(/\t|\s*\|\s*/);return{prompt:parts[0]||'',answer:parts[1]||'',explanation:parts[2]||'',autoMapped:false};}).filter(x=>x.prompt);}
-      if(ext==='pdf'){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',()=>!!window.pdfjsLib);pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let lines=[];for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),c=await page.getTextContent();lines.push(c.items.map(x=>x.str).join(' '));}return lines.join('\n').split(/\n+/).map(x=>x.trim()).filter(Boolean).map(line=>{const parts=line.split(/\s{2,}|\s*\|\s*/);return{prompt:parts[0]||'',answer:parts[1]||'',explanation:parts[2]||'',autoMapped:false};});}
+    async function readFile(file){const ext=file.name.split('.').pop().toLowerCase();if(ext==='csv'){return normalizeRows(parseCSV(await file.text()),typeSelect.value,lessonSelect.value);}
+      if(ext==='xlsx'||ext==='xls'){await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',()=>!!window.XLSX);const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});return normalizeRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),typeSelect.value,lessonSelect.value);}
+      if(ext==='docx'){await loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js',()=>!!window.mammoth);const r=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});const lines=r.value.split(/\n+/).map(x=>x.trim()).filter(Boolean);return lines.map(line=>{const parts=line.split(/\t|\s*\|\s*/);return{prompt:parts[0]||'',answer:parts[1]||'',explanation:parts[2]||''};}).filter(x=>x.prompt);}
+      if(ext==='pdf'){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',()=>!!window.pdfjsLib);pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let lines=[];for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),c=await page.getTextContent();lines.push(c.items.map(x=>x.str).join(' '));}return lines.join('\n').split(/\n+/).map(x=>x.trim()).filter(Boolean).map(line=>{const parts=line.split(/\s{2,}|\s*\|\s*/);return{prompt:parts[0]||'',answer:parts[1]||'',explanation:parts[2]||''};});}
       throw new Error('Định dạng tệp chưa được hỗ trợ.');}
-    $m('#bi-file').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;$m('#bi-file-name').textContent=f.name;try{imported=await readFile(f);if(!imported.length)throw new Error('Không tìm thấy dữ liệu câu hỏi hợp lệ. Với file tổng hợp, cần có sheet “Toàn bộ câu hỏi”.');const auto=imported.some(x=>x.autoMapped);const preview=$m('#bi-preview');preview.hidden=false;const counts=auto?imported.reduce((a,x)=>(a[x.type]=(a[x.type]||0)+1,a),{}):{};preview.innerHTML=`<div class="spread"><b>Đã đọc ${imported.length} câu hỏi</b><button class="linklike" id="bi-clear">Bỏ tệp</button></div><p class="muted">${auto?'Đã tự nhận diện dạng bài và bài học theo từng dòng. Các câu sẽ được lưu thành bản nháp.':'Chọn một dạng bài và bài học áp dụng cho toàn bộ file. Các câu sẽ được lưu thành bản nháp.'}</p>${auto?`<div class="xy-preview-list">${Object.entries(counts).map(([k,v])=>`<div><b>${esc(typeName[k]||k)}: ${v} câu</b></div>`).join('')}</div>`:`<div class="xy-preview-list">${imported.slice(0,5).map((x,i)=>`<div><b>${i+1}. ${esc(x.prompt)}</b><small>${esc(x.answer||'Chưa có đáp án')}</small></div>`).join('')}${imported.length>5?`<small>… và ${imported.length-5} câu khác</small>`:''}</div>`}<button class="btn" id="bi-import-save">Lưu ${imported.length} câu thành bản nháp</button>`;$m('#bi-clear').onclick=()=>{imported=[];$m('#bi-file').value='';$m('#bi-file-name').textContent='Chưa chọn tệp';preview.hidden=true;};$m('#bi-import-save').onclick=async()=>{const fallbackType=typeSelect.value,fallbackLesson=lessonSelect.value;const items=imported.filter(x=>x.prompt.trim()).map((x,i)=>{const type=x.autoMapped?x.type:fallbackType,lesson=x.autoMapped?x.lessonId:fallbackLesson;const id='IMP-'+Date.now()+'-'+i;return{id,lessonIds:[lesson],wordIds:[],skill:type.includes('translate')?'translation':type==='dictation'||type==='listen'?'listening':type==='read-aloud'?'speaking':'usage',type,difficulty:2,prompt:x.prompt,referenceAnswer:x.answer||'',targetText:x.targetText||x.answer||'',acceptedAnswers:x.answer?[x.answer]:[],audioText:['dictation','listen'].includes(type)?(x.answer||x.prompt):'',explanation:x.explanation||'',sourceType:'teacher-import',status:'draft',createdAt:now(),updatedAt:now()};});if(!items.length)return toast('Không có câu hỏi hợp lệ');try{for(let i=0;i<items.length;i+=400){const batch=db.batch();items.slice(i,i+400).forEach(x=>{const{id,...data}=x;batch.set(bankCol(STATE.code).doc(id),data);});await batch.commit();}await loadBank();close();render();toast('Đã nhập '+items.length+' câu hỏi vào bản nháp');}catch(err){toast('Không lưu được: '+authErr(err));}};}catch(err){imported=[];toast(err.message||'Không đọc được tệp');}};
-    $m('#b-save').onclick=async()=>{const lesson=lessonSelect.value,typ=typeSelect.value,prompt=$m('#b-prompt').value.trim(),answer=$m('#b-answer').value.trim(),target=$m('#b-target').value.trim();if(!prompt||!answer){toast('Cần nhập nội dung câu hỏi và đáp án tham khảo');return;}const docId='T-'+Date.now();const doc={lessonIds:[lesson],wordIds:[],skill:typ.includes('translate')?'translation':typ==='dictation'?'listening':typ==='read_aloud'?'speaking':'usage',type:typ,difficulty:2,prompt,referenceAnswer:answer,targetText:target,acceptedAnswers:typ==='dictation'||typ==='cloze'?[answer]:[],audioText:typ==='dictation'?(target||answer):'',explanation:$m('#b-explain').value.trim(),sourceType:'teacher',status:'draft',updatedAt:now(),createdAt:now()};try{await bankCol(STATE.code).doc(docId).set(doc);await loadBank();close();render();toast('Đã lưu bản nháp');}catch(e){toast('Không lưu được: '+authErr(e));}};
+    $m('#bi-file').onchange=async e=>{const f=e.target.files?.[0];if(!f)return;$m('#bi-file-name').textContent=f.name;try{imported=await readFile(f);if(!imported.length)throw new Error('Không tìm thấy dòng câu hỏi. Với PDF scan/ảnh, hệ thống chưa đọc được nội dung.');if(imported.some(x=>x.isVocabularyCard)){typeSelect.value='flash';}const preview=$m('#bi-preview');preview.hidden=false;preview.innerHTML=`<div class="spread"><b>Đã đọc ${imported.length} dòng/câu hỏi</b><button class="linklike" id="bi-clear">Bỏ tệp</button></div><p class="muted">Tệp riêng lẻ vẫn dùng cách nhập hiện tại. Với nhập cả thư mục, câu hỏi được lưu ở trạng thái bản nháp để giáo viên kiểm tra.</p><div class="xy-preview-list">${imported.slice(0,5).map((x,i)=>`<div><b>${i+1}. ${esc(x.prompt)}</b><small>${esc([x.pinyin,x.partOfSpeech,x.answer].filter(Boolean).join(' · ')||'Chưa có đáp án')}</small></div>`).join('')}${imported.length>5?`<small>… và ${imported.length-5} câu khác</small>`:''}</div><button class="btn" id="bi-import-save">Tải lên và phát hành ${imported.length} câu</button>`;$m('#bi-clear').onclick=()=>{imported=[];$m('#bi-file').value='';$m('#bi-file-name').textContent='Chưa chọn tệp';preview.hidden=true;};$m('#bi-import-save').onclick=async()=>{const type=typeSelect.value,lesson=lessonSelect.value;const items=imported.filter(x=>x.prompt.trim()).map((x,i)=>{const id='IMP-'+Date.now()+'-'+i;return{id,lessonIds:[x.lessonId||lesson],wordIds:[],skill:type.includes('translate')?'translation':type==='dictation'?'listening':'usage',type,difficulty:2,prompt:x.prompt,referenceAnswer:x.answer||'',targetText:x.prompt,pinyin:x.pinyin||'',partOfSpeech:x.partOfSpeech||'',meaning:x.meaning||x.answer||'',example:x.example||'',exampleTranslation:x.exampleTranslation||'',isVocabularyCard:!!x.isVocabularyCard,acceptedAnswers:x.answer?[x.answer]:[],audioText:type==='dictation'?(x.answer||x.prompt):type==='flash'?x.prompt:'',explanation:x.explanation||'',sourceType:'teacher-import',status:'published',autoApproved:true,createdAt:now(),updatedAt:now()};});if(!items.length)return toast('Không có câu hỏi hợp lệ');try{for(let i=0;i<items.length;i+=400){const batch=db.batch();items.slice(i,i+400).forEach(x=>{const{id,...data}=x;batch.set(bankCol(STATE.code).doc(id),data);});await batch.commit();}await loadBank();close();render();toast('Đã tải lên và phát hành '+items.length+' câu hỏi');}catch(err){toast('Không lưu được: '+authErr(err));}};}catch(err){imported=[];toast(err.message||'Không đọc được tệp');}};
+    $m('#b-save').onclick=async()=>{const lesson=lessonSelect.value,typ=typeSelect.value,prompt=$m('#b-prompt').value.trim(),answer=$m('#b-answer').value.trim(),target=$m('#b-target').value.trim();if(!prompt||!answer){toast('Cần nhập nội dung câu hỏi và đáp án tham khảo');return;}const docId='T-'+Date.now();const doc={lessonIds:[lesson],wordIds:[],skill:typ.includes('translate')?'translation':typ==='dictation'?'listening':typ==='read_aloud'?'speaking':'usage',type:typ,difficulty:2,prompt,referenceAnswer:answer,targetText:target,acceptedAnswers:typ==='dictation'||typ==='cloze'?[answer]:[],audioText:typ==='dictation'?(target||answer):'',explanation:$m('#b-explain').value.trim(),sourceType:'teacher',status:'published',autoApproved:true,updatedAt:now(),createdAt:now()};try{await bankCol(STATE.code).doc(docId).set(doc);await loadBank();close();render();toast('Đã thêm và phát hành câu hỏi');}catch(e){toast('Không lưu được: '+authErr(e));}};
   }
   function editBankQuestion(q){
     const overlay=document.createElement('div');overlay.className='modal-backdrop xy-bank-overlay';
-    overlay.innerHTML=`<section class="xy-bank-modal" role="dialog" aria-modal="true"><header class="xy-bank-modal-head"><div><span class="xy-bank-kicker">NGÂN HÀNG CÂU HỎI</span><h3>Chỉnh sửa câu hỏi</h3><p>Cập nhật nội dung rồi lưu lại bản nháp.</p></div><button class="xy-icon-close" id="bclose">×</button></header><div class="xy-bank-modal-body"><div class="xy-bank-form-grid"><label>Bài học<select id="b-lesson" class="ansbox">${BANK_LESSON_SELECT}</select></label><label>Dạng bài<select id="b-type" class="ansbox">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div><label class="xy-bank-field">Nội dung câu hỏi / đề bài<textarea id="b-prompt" class="ansbox" rows="3"></textarea></label><label class="xy-bank-field">Đáp án / nội dung tham khảo<textarea id="b-answer" class="ansbox" rows="2"></textarea></label><div class="xy-bank-form-grid"><label>Từ mục tiêu (nếu có)<input id="b-target" class="ansbox"></label><label>Giải thích<input id="b-explain" class="ansbox"></label></div></div><footer class="xy-bank-modal-foot"><button class="btn btn-light" id="bclose2">Hủy</button><button class="btn" id="b-save">Lưu bản nháp</button></footer></section>`;
+    overlay.innerHTML=`<section class="xy-bank-modal" role="dialog" aria-modal="true"><header class="xy-bank-modal-head"><div><span class="xy-bank-kicker">NGÂN HÀNG CÂU HỎI</span><h3>Chỉnh sửa câu hỏi</h3><p>Cập nhật nội dung; thay đổi sẽ áp dụng ngay cho học viên.</p></div><button class="xy-icon-close" id="bclose">×</button></header><div class="xy-bank-modal-body"><div class="xy-bank-form-grid"><label>Bài học<select id="b-lesson" class="ansbox">${BANK_LESSON_SELECT}</select></label><label>Dạng bài<select id="b-type" class="ansbox">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div><label class="xy-bank-field">Nội dung câu hỏi / đề bài<textarea id="b-prompt" class="ansbox" rows="3"></textarea></label><label class="xy-bank-field">Đáp án / nội dung tham khảo<textarea id="b-answer" class="ansbox" rows="2"></textarea></label><div class="xy-bank-form-grid"><label>Từ mục tiêu (nếu có)<input id="b-target" class="ansbox"></label><label>Giải thích<input id="b-explain" class="ansbox"></label></div></div><footer class="xy-bank-modal-foot"><button class="btn btn-light" id="bclose2">Hủy</button><button class="btn" id="b-save">Lưu thay đổi</button></footer></section>`;
     document.body.appendChild(overlay);const $m=id=>overlay.querySelector(id);$m('#b-lesson').value=(q?.lessonIds||[LESSONS[0]?.id||'L1'])[0];$m('#b-type').value=q?.type||'dictation';$m('#b-prompt').value=q?.prompt||'';$m('#b-answer').value=q?.referenceAnswer||q?.targetText||'';$m('#b-target').value=q?.targetText||'';$m('#b-explain').value=q?.explanation||'';const close=()=>overlay.remove();$m('#bclose').onclick=close;$m('#bclose2').onclick=close;
-    $m('#b-save').onclick=async()=>{const lesson=$m('#b-lesson').value,typ=$m('#b-type').value,prompt=$m('#b-prompt').value.trim(),answer=$m('#b-answer').value.trim(),target=$m('#b-target').value.trim();if(!prompt||!answer){toast('Cần nhập nội dung câu hỏi và đáp án tham khảo');return;}const docId=q?.id||'T-'+Date.now();const doc={id:docId,lessonIds:[lesson],wordIds:q?.wordIds||[],skill:typ.includes('translate')?'translation':typ==='dictation'?'listening':typ==='read_aloud'?'speaking':'usage',type:typ,difficulty:q?.difficulty||2,prompt,referenceAnswer:answer,targetText:target,acceptedAnswers:typ==='dictation'||typ==='cloze'?[answer]:[],audioText:typ==='dictation'?(target||answer):'',explanation:$m('#b-explain').value.trim(),sourceType:'teacher',status:'draft',updatedAt:now(),createdAt:q?.createdAt||now()};try{await bankCol(STATE.code).doc(docId).set(doc,{merge:true});await loadBank();close();render();toast('Đã lưu bản nháp');}catch(e){toast('Không lưu được: '+authErr(e));}};
+    $m('#b-save').onclick=async()=>{const lesson=$m('#b-lesson').value,typ=$m('#b-type').value,prompt=$m('#b-prompt').value.trim(),answer=$m('#b-answer').value.trim(),target=$m('#b-target').value.trim();if(!prompt||!answer){toast('Cần nhập nội dung câu hỏi và đáp án tham khảo');return;}const docId=q?.id||'T-'+Date.now();const doc={id:docId,lessonIds:[lesson],wordIds:q?.wordIds||[],skill:typ.includes('translate')?'translation':typ==='dictation'?'listening':typ==='read_aloud'?'speaking':'usage',type:typ,difficulty:q?.difficulty||2,prompt,referenceAnswer:answer,targetText:target,acceptedAnswers:typ==='dictation'||typ==='cloze'?[answer]:[],audioText:typ==='dictation'?(target||answer):'',explanation:$m('#b-explain').value.trim(),sourceType:'teacher',status:'published',autoApproved:true,updatedAt:now(),createdAt:q?.createdAt||now()};try{await bankCol(STATE.code).doc(docId).set(doc,{merge:true});await loadBank();close();render();toast('Đã cập nhật câu hỏi đang sử dụng');}catch(e){toast('Không lưu được: '+authErr(e));}};
   }
   if(!document.getElementById('xy-bank-modal-css')){const st=document.createElement('style');st.id='xy-bank-modal-css';st.textContent=`
   .xy-bank-overlay{position:fixed;inset:0;z-index:100000;background:rgba(23,42,64,.48);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:20px}
