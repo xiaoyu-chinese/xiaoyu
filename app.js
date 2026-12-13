@@ -324,6 +324,8 @@ function dashInit(){
   DASH={ queue:shuffle(dueList().slice()).slice(0,15), i:0, wrong:false,
          session:{startedAt:now(),game:'review_dash',reviewed:0,correct:0,wrong:0,scope:'due'} };
 }
+function lpChk(id,st,val){const el=document.getElementById(id);if(!el)return;el.classList.remove('done','prog','todo');el.classList.add(st);const b=el.querySelector('.b');if(b)b.textContent=st==='done'?'✓':(st==='prog'?'●':'');const v=el.querySelector('.val');if(v)v.textContent=val;}
+function lpStep(step,st){const stp=document.querySelector(`.xstep[data-step="${step}"]`);if(!stp)return;stp.classList.remove('done','cur');if(st==='done')stp.classList.add('done');else if(st==='prog')stp.classList.add('cur');const xn=stp.querySelector('.xn');if(xn)xn.textContent=st==='done'?'✓':(stp.dataset.n||xn.textContent);}
 function pageLesson(id){
   STATE.lesson=id||STATE.lesson||(LESSONS[0]&&LESSONS[0].id);
   const lesson=LESSONS.find(l=>l.id===STATE.lesson)||LESSONS[0];
@@ -344,15 +346,15 @@ function pageLesson(id){
       </div>
     </div>
 
-    <div class="xlstabs">${lessonTabs}</div>
+    <div class="xlswrap"><button class="xls-arrow" id="xls-prev" aria-label="Bài trước">‹</button><div class="xlstabs" id="xlstabs">${lessonTabs}</div><button class="xls-arrow" id="xls-next" aria-label="Bài tiếp">›</button></div>
 
     <div class="xcard xflowc">
       <div class="xflow-title" style="display:flex;align-items:baseline;gap:8px;font-weight:800;font-size:1.05rem;margin:0 0 10px">📋 Nhiệm vụ mỗi ngày <span style="font-weight:600;font-size:.85rem;opacity:.55">每日任务</span></div>
       <div class="xflow">
-        <div class="xstep done" data-step="ontap" style="cursor:pointer" title="Ôn tập từ cũ"><div class="xn">✓</div><div><div class="zh">间隔复习</div><div class="vi">Ôn tập từ cũ</div></div></div>
-        <div class="xstep cur" data-step="tumoi" style="cursor:pointer" title="Học từ mới của bài này"><div class="xn">2</div><div><div class="zh">今日新词</div><div class="vi">Từ mới bài này</div></div></div>
-        <div class="xstep" data-step="sbt" style="cursor:pointer" title="Vào bài tập SBT"><div class="xn">3</div><div><div class="zh">SBT 练习</div><div class="vi">Bài tập sách</div></div></div>
-        <div class="xstep" data-step="tuchon" style="cursor:pointer" title="Luyện tập tự chọn"><div class="xn">4</div><div><div class="zh">自由练习</div><div class="vi">Luyện tập tự chọn</div></div></div>
+        <div class="xstep" data-step="ontap" data-n="1" style="cursor:pointer" title="Ôn tập từ cũ"><div class="xn">1</div><div><div class="zh">间隔复习</div><div class="vi">Ôn tập từ cũ</div></div></div>
+        <div class="xstep" data-step="tumoi" data-n="2" style="cursor:pointer" title="Học từ mới của bài này"><div class="xn">2</div><div><div class="zh">今日新词</div><div class="vi">Từ mới bài này</div></div></div>
+        <div class="xstep" data-step="sbt" data-n="3" style="cursor:pointer" title="Vào bài tập SBT"><div class="xn">3</div><div><div class="zh">SBT 练习</div><div class="vi">Bài tập sách</div></div></div>
+        <div class="xstep" data-step="tuchon" data-n="4" style="cursor:pointer" title="Luyện tập tự chọn"><div class="xn">4</div><div><div class="zh">自由练习</div><div class="vi">Luyện tập tự chọn</div></div></div>
       </div>
     </div>
 
@@ -368,14 +370,22 @@ function pageLesson(id){
       <div class="xfc" id="dash-fc"></div>
     </div>`;
 
+  const _ci=st=>st==='done'?'✓':(st==='prog'?'●':'');
+  const _chk=(id,zh,vi,st,val)=>`<div class="xchk ${st}" id="${id}"><span class="b">${_ci(st)}</span><div class="lab"><span class="zh">${zh}</span><span class="sub">${vi}</span></div><span class="val">${val}</span></div>`;
+  const dueNow=dueList().length; const anyLearned=ALLWORDS.some(w=>CARDS[w.id]);
+  const stOntap=!anyLearned?'todo':(dueNow===0?'done':'prog');
+  const stTumoi=lw.length===0?'todo':(lUnseen===0?'done':(lLearned>0?'prog':'todo'));
+  const vOntap=stOntap==='done'?'Đã hoàn thành':(stOntap==='prog'?`Còn ${dueNow} từ`:'Chưa bắt đầu');
+  const vTumoi=stTumoi==='done'?'Đã hoàn thành':(stTumoi==='prog'?'Đang học':'Chưa học');
+  const railChk=_chk('chk-ontap','间隔复习','Ôn tập từ cũ',stOntap,vOntap)
+    +_chk('chk-tumoi','今日新词','Từ mới bài này',stTumoi,vTumoi)
+    +_chk('chk-sbt','SBT 练习','Bài tập sách','todo','Đang tải…')
+    +_chk('chk-tuchon','自由练习','Luyện tập tự chọn','todo','Đang tải…');
   const rail=`
     <div class="xpanel">
-      <h4><span class="pi">📈</span> Tiến độ học Bài ${lesNo} <a id="les-pct">${Math.round(lMastered/Math.max(1,lw.length)*100)}%</a></h4>
-      <div class="xpbar"><i style="width:${Math.round(lLearned/Math.max(1,lw.length)*100)}%"></i></div>
-      <div class="xchk done"><span class="b">✓</span><span class="zh">间隔复习</span> – Ôn tập từ cũ <span class="val">Đang ôn</span></div>
-      <div class="xchk"><span class="b"></span><span class="zh">今日新词</span> – Từ mới <span class="val">Đã xem ${lLearned}/${lw.length} · Chưa xem ${lUnseen}</span></div>
-      <div class="xchk"><span class="b"></span><span class="zh">SBT 练习</span> – Bài tập <span class="val">0/3</span></div>
-      <div class="xchk"><span class="b"></span><span class="zh">自由练习</span> – Tự chọn <span class="val">--</span></div>
+      <h4><span class="pi">📈</span> Tiến độ học Bài ${lesNo} <a id="les-pct" class="${lLearned>=lw.length&&lw.length?'full100':''}">${Math.round(lLearned/Math.max(1,lw.length)*100)}%</a></h4>
+      <div class="xpbar${lLearned>=lw.length&&lw.length?' full':''}" id="les-pbar"><i style="width:${Math.round(lLearned/Math.max(1,lw.length)*100)}%"></i></div>
+      ${railChk}
     </div>
     <div class="xpanel">
       <h4><span class="pi">🫧</span> Tình trạng từ vựng của bạn</h4>
@@ -405,6 +415,16 @@ function pageLesson(id){
 
   shell(main,rail);
   root.querySelectorAll('[data-les]').forEach(b=>b.onclick=()=>{STATE.lesson=b.dataset.les;pageLesson(b.dataset.les);});
+  // Thanh bài học: 1 hàng ngang cuộn được + nút ‹ ›
+  (function(){const strip=$('#xlstabs'),pv=$('#xls-prev'),nx=$('#xls-next');if(!strip)return;
+    const upd=()=>{const max=strip.scrollWidth-strip.clientWidth-2;if(pv)pv.disabled=strip.scrollLeft<=2;if(nx)nx.disabled=strip.scrollLeft>=max;};
+    const step=()=>Math.max(160,strip.clientWidth*0.8);
+    if(pv)pv.onclick=()=>{strip.scrollBy({left:-step(),behavior:'smooth'});};
+    if(nx)nx.onclick=()=>{strip.scrollBy({left:step(),behavior:'smooth'});};
+    strip.addEventListener('scroll',upd,{passive:true});
+    const on=strip.querySelector('.xls.on');if(on)on.scrollIntoView({inline:'center',block:'nearest'});
+    setTimeout(upd,60);
+  })();
   $('#les-audio')&&($('#les-audio').onclick=()=>toast('Audio bài học sẽ bổ sung sau nhé'));
   updateDashStats();
   renderDashCard();
@@ -416,6 +436,19 @@ function pageLesson(id){
     else if(s==='sbt'){ go('exercise'); }
     else if(s==='tuchon'){ go('practice'); }
   });
+  // ---- Đồng bộ trạng thái thật cho 4 bước + bảng tiến độ ----
+  lpStep('ontap',stOntap); lpStep('tumoi',stTumoi);
+  (async()=>{
+    let stSbt='todo', vSbt='Chưa hoàn thành';
+    try{ const snap=await sbtCol().get(); const atts=snap.docs.map(d=>d.data()).filter(a=>Number(a.unit)===lesNo);
+      if(atts.length){ const best=atts.reduce((m,a)=>Math.max(m,a.score100||0),0); stSbt='done'; vSbt=`Đã làm · ${best}/100`; } }catch(e){}
+    lpChk('chk-sbt',stSbt,vSbt); lpStep('sbt',stSbt);
+    let stTc='todo', vTc='Chưa hoàn thành';
+    try{ const ss=await sessCol(STATE.code,STATE.sid).get();
+      const n=ss.docs.filter(d=>(d.data().game||'')!=='review_dash').length;
+      if(n>0){ stTc='done'; vTc=`Đã làm ${n} buổi`; } }catch(e){}
+    lpChk('chk-tuchon',stTc,vTc); lpStep('tuchon',stTc);
+  })();
   maybeOnboard();
 }
 function updateDashStats(){
@@ -1401,8 +1434,8 @@ async function pageStats(){
       <p class="muted" style="margin-top:12px">Đã học xong <b>${lesDone}/${LESSONS.length}</b> bài · tổng <b>${rev}</b> lượt ôn trong <b>${sess.length}</b> buổi.</p>
     </div>
     <div class="card"><h3>📈 Tiến độ từng bài</h3>
-      <div style="margin-top:10px">${LESSONS.map(l=>{const tot=l.words.length;const mas=l.words.filter(w=>masteryOf(w.id)>=5).length;const pct=Math.round(mas/tot*100);
-        return `<div style="margin-bottom:12px"><div class="spread" style="margin-bottom:5px"><span style="font-weight:800">${esc(l.title)}</span><span class="muted" style="font-weight:800">${mas}/${tot}</span></div><div class="progressbar"><i style="width:${pct}%"></i></div></div>`;}).join('')}</div>
+      <div style="margin-top:10px">${LESSONS.map(l=>{const tot=l.words.length;const learned=l.words.filter(w=>{const c=CARDS[w.id];return c&&(c.seen||0)>0;}).length;const mas=l.words.filter(w=>masteryOf(w.id)>=5).length;const pct=Math.round(learned/tot*100);
+        return `<div style="margin-bottom:12px"><div class="spread" style="margin-bottom:5px"><span style="font-weight:800">${esc(l.title)}</span><span class="muted" style="font-weight:800">${learned}/${tot}${mas?` · thuộc ${mas}`:''}</span></div><div class="progressbar"><i style="width:${pct}%"></i></div></div>`;}).join('')}</div>
     </div>
     <div class="card"><h3>⚠️ Từ cần ôn thêm (${weak.length})</h3>
       ${weak.length?`<div style="margin-top:10px">${weak.slice(0,30).map(w=>`<div class="vrow"><div class="vtop"><span class="vh">${esc(w.hanzi)}</span><span class="vp">${esc(w.pinyin)}</span><span style="margin-left:auto">${mbar(masteryOf(w.id))}</span></div><div class="vvi">${esc(w.vi)}</div></div>`).join('')}</div>
