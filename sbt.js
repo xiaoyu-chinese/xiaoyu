@@ -490,7 +490,7 @@ async function sbtList(){
   let attempts=[];
   try{ attempts=(await sbtCol().orderBy('createdAt','asc').get()).docs.map(d=>({id:d.id,...d.data()})); }catch(e){}
   const byUnit={}; attempts.forEach(a=>{(byUnit[a.unit]=byUnit[a.unit]||[]).push(a);});
-  const cards=[1,2,3,4,5,6].map(n=>{
+  const cards=SBT_UNITS.map(u=>u.id).map(n=>{
     const u=sbtUnit(n); const ready=u&&u.ready;
     const his=byUnit[n]||[]; const best=his.reduce((m,a)=>Math.max(m,a.score100||0),0);
     const last=his[his.length-1];
