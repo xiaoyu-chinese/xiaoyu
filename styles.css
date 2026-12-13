@@ -720,3 +720,49 @@ body.xy-study-mode .xmain>.card{flex:0 0 auto}
   border-top:2px solid #ff91c2;border-right:2px solid #ff91c2;
   transform:rotate(45deg) !important;
 }
+
+
+/* XiaoYu HSK3 flashcards: fixed two-panel layout and mastery tracking */
+#app .xy-flash-layout{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.25fr);gap:14px;min-height:clamp(340px,52vh,540px);margin:14px 0}
+#app .xy-flash-panel{position:relative;min-width:0;border:2px solid #a9d7ff;border-radius:22px;background:linear-gradient(145deg,#fff 0%,#f1f8ff 100%);box-shadow:0 8px 22px rgba(52,145,220,.08);overflow:hidden}
+#app .xy-flash-word{display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;padding:22px 18px}
+#app .xy-flash-tag{position:absolute;left:18px;top:16px;border-radius:999px;padding:8px 17px;background:#dff1ff;color:#087acb;font-weight:850}
+#app .xy-flash-hanzi{font-size:clamp(5rem,12vw,9rem);line-height:1.15;font-weight:800;color:#123c70;margin:20px 0 10px;text-align:center}
+#app .xy-flash-pos{padding:7px 18px;border-radius:999px;background:#e2f2ff;color:#174a7c;font-weight:800}
+#app .xy-flash-audio{margin-top:16px;width:64px;height:64px;border-radius:50%;border:1.5px solid #a8d6ff;background:#fff;color:#0789e8;font-size:1.7rem;cursor:pointer;box-shadow:0 5px 14px rgba(0,130,220,.09)}
+#app .xy-flash-tap-hint{margin-top:12px;color:#7190ad;font-size:.86rem;text-align:center}
+#app .xy-flash-side{padding:22px 24px;display:flex;align-items:center;justify-content:center}
+#app .xy-flash-front{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+#app .xy-bunny-review{border:0;background:transparent;width:100%;height:100%;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#14528c;cursor:pointer;text-align:center;padding:12px}
+#app .xy-bunny-review img{width:min(42%,230px);max-height:230px;object-fit:contain}
+#app .xy-bunny-review strong{font-size:clamp(.95rem,1.5vw,1.2rem)}
+#app .xy-bunny-review span{display:inline-block;padding:10px 18px;border-radius:999px;background:#e5f3ff;font-weight:750}
+#app .xy-flash-back{width:100%;align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:4px 2px}
+#app .xy-flash-section-title{font-weight:850;color:#0789e8;font-size:clamp(1rem,1.6vw,1.3rem);margin-top:4px}
+#app .xy-flash-pinyin,#app .xy-flash-meaning{display:inline-block;max-width:78%;border-radius:999px;background:#e4f2ff;padding:9px 18px;color:#123d70;font-weight:850;font-size:clamp(1.05rem,1.8vw,1.45rem)}
+#app .xy-flash-pinyin{font-size:clamp(1.25rem,2.2vw,1.8rem);letter-spacing:.02em}
+#app .xy-flash-example{margin:6px 0 10px;padding-left:18px;border-left:3px solid #8bcaff}
+#app .xy-flash-example .zh{font-size:clamp(1.05rem,1.8vw,1.45rem);font-weight:750;color:#153d6b;line-height:1.55;overflow-wrap:anywhere}
+#app .xy-flash-example .vi{color:#617a96;font-style:italic;margin-top:3px}
+#app .xy-flash-rating{display:flex;gap:12px;align-items:stretch;margin:12px 0 4px;flex-wrap:wrap}
+#app .xy-rate{flex:1 1 150px;min-height:64px;border:1.5px solid;border-radius:18px;background:#fff;display:grid;grid-template-columns:34px 1fr;grid-template-rows:auto auto;align-items:center;text-align:left;padding:8px 14px;cursor:pointer}
+#app .xy-rate span{grid-row:1/3;font-size:1.8rem;font-weight:900;text-align:center}
+#app .xy-rate b{font-size:1rem}
+#app .xy-rate small{font-size:.78rem;opacity:.8}
+#app .xy-rate.mastered{border-color:#70e5a2;background:#edfff4;color:#129653}
+#app .xy-rate.learning{border-color:#ffd15c;background:#fff9e8;color:#b77a00}
+#app .xy-rate.relearn{border-color:#ff9db4;background:#fff0f3;color:#d52b50}
+#app .xy-flash-layout[hidden],#app .xy-flash-rating[hidden]{display:none!important}
+#app .practice-card:has(.xy-flash-layout){padding:clamp(12px,2vw,24px);overflow:visible}
+#app .practice-card:has(.xy-flash-layout) .xy-game-head{align-items:center}
+@media(max-width:760px){
+ #app .xy-flash-layout{grid-template-columns:1fr;min-height:0}
+ #app .xy-flash-panel{min-height:260px}
+ #app .xy-flash-hanzi{font-size:5rem}
+ #app .xy-flash-side{min-height:280px;padding:14px}
+ #app .xy-bunny-review{min-height:250px}
+ #app .xy-bunny-review img{width:42%;max-height:150px}
+ #app .xy-flash-rating{display:grid;grid-template-columns:1fr;gap:8px}
+ #app .xy-rate{min-height:54px}
+ #app .xy-flash-pinyin,#app .xy-flash-meaning{max-width:100%}
+}

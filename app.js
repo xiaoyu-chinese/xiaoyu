@@ -27,6 +27,9 @@ function initLanding(){ document.querySelectorAll('[data-course]').forEach(b=>b.
 
 /* ---- dữ liệu từ vựng (vocab.js) ---- */
 const LESSONS=(window.VOCAB&&window.VOCAB.lessons)||[];
+// Full curriculum options for teacher question-bank imports (independent of the 6 demo lessons in VOCAB).
+const BANK_LESSON_OPTIONS=[...Array.from({length:15},(_,i)=>({id:`HSK1-L${i+1}`,title:`HSK1 · Bài ${i+1}`})),...Array.from({length:15},(_,i)=>({id:`HSK2-L${i+1}`,title:`HSK2 · Bài ${i+1}`})),...Array.from({length:18},(_,i)=>({id:`HSK3-L${i+1}`,title:`HSK3 3.0 · Bài ${i+1}`}))];
+const BANK_LESSON_SELECT=(BANK_LESSON_OPTIONS.map(l=>`<option value="${l.id}">${l.title}</option>`).join(''));
 const WORDMAP={}; const ALLWORDS=[];
 LESSONS.forEach(l=>(l.words||[]).forEach(w=>{const o={...w,lessonId:l.id,lessonTitle:l.title};WORDMAP[w.id]=o;ALLWORDS.push(o);}));
 const TOTAL_WORDS=ALLWORDS.length;
@@ -1229,17 +1232,59 @@ function startGame(game,scope,lid,opts){
     if(game==='mean') return meanCard(item);
   }
   function flashCard(item){const w=item.w;
-    frame(`<div class="flash" id="fc">${cfg.showHanzi?`<div class="hz">${esc(w.hanzi)}</div>`:`<div class="muted">Nhìn và ghi nhớ từ vựng</div>`}
-        <div style="margin-top:8px">${audioBtns('w')}</div>
-        <p class="muted" id="hint">Nghe &amp; nhớ nghĩa — chạm để xem đáp án 👆</p></div>
-      <div id="ans" hidden class="center" style="margin-top:14px">
-        ${answerWordBlock(w)}
-        <div class="row" style="justify-content:center;margin-top:18px">
-          <button class="btn bad" data-g="0">Quên</button><button class="btn warn" data-g="1">Mơ hồ</button><button class="btn good" data-g="2">Nhớ</button></div>
-      </div>`);
-    wireAudio(root, w);
-    $('#fc').onclick=(e)=>{ if(e.target.closest('[data-au]'))return; const h=$('#hint');if(h)h.remove();$('#ans').hidden=false; };
-    root.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>grade(item,+b.dataset.g));
+    const examples=w.ex?`<div class="xy-flash-examples"><div class="xy-flash-section-title">❝ Ví dụ</div><div class="xy-flash-example"><div class="zh">${esc(w.ex)}</div>${w.exVi?`<div class="vi">${esc(w.exVi)}</div>`:''}</div></div>`:'';
+    frame(`<div class="xy-flash-layout">
+      <section class="xy-flash-panel xy-flash-word" id="fc" role="button" tabindex="0" aria-label="Nhấn để lật thẻ">
+        <span class="xy-flash-tag">Từ mới</span>
+        <div class="xy-flash-hanzi">${cfg.showHanzi?esc(w.hanzi):'　'}</div>
+        ${w.pos?`<span class="xy-flash-pos">${esc(w.pos)}</span>`:''}
+        <button type="button" class="xy-flash-audio" id="fc-audio" aria-label="Nghe phát âm">🔊</button>
+        <div class="xy-flash-tap-hint">Nhấn vào thẻ hoặc phím Space để lật</div>
+      </section>
+      <section class="xy-flash-panel xy-flash-side" id="fc-side">
+        <div class="xy-flash-front" id="fc-front">
+          <button type="button" class="xy-bunny-review" id="fc-bunny" aria-label="Nghe và học lại từ này">
+            <img src="rabbit-mascot.png" alt="Thỏ XiaoYu đang đọc sách">
+            <strong>Nhấn vào thẻ hoặc nhấn phím Space để lật thẻ</strong>
+            <span>💡 Quên rồi? Nhấn vào thỏ để học lại bài nhé!</span>
+          </button>
+        </div>
+        <div class="xy-flash-back" id="fc-back" hidden>
+          <div class="xy-flash-section-title">📖 Cách đọc</div>
+          <div class="xy-flash-pinyin">${cfg.showPinyin?esc(w.pinyin||''):'Ẩn theo cài đặt'}</div>
+          <div class="xy-flash-section-title">📖 Nghĩa</div>
+          <div class="xy-flash-meaning">${cfg.showMeaning?esc(w.vi||''):'Ẩn theo cài đặt'}</div>
+          ${examples}
+        </div>
+      </section>
+    </div>
+    <div class="xy-flash-rating" id="fc-rating" hidden>
+      <button type="button" class="xy-rate mastered" data-g="2"><span>✓</span><b>Thuộc</b><small>Đã ghi nhớ</small></button>
+      <button type="button" class="xy-rate learning" data-g="1"><span>○</span><b>Chưa thuộc</b><small>Cần củng cố</small></button>
+      <button type="button" class="xy-rate relearn" data-g="0"><span>↻</span><b>Cần học lại</b><small>Ưu tiên ôn lại</small></button>
+    </div>`);
+    const fc=$('#fc'), bunny=$('#fc-bunny'), audio=$('#fc-audio');
+    let revealed=false;
+    wireAudio(root,w);
+    if(audio) audio.onclick=e=>{e.stopPropagation();playWord(w,false);};
+    const reveal=()=>{
+      if(revealed)return; revealed=true;
+      $('#fc-front').hidden=true; $('#fc-back').hidden=false; $('#fc-rating').hidden=false;
+      fc.classList.add('is-revealed');
+    };
+    const flip=()=>{ if(!revealed) reveal(); else { revealed=false; $('#fc-front').hidden=false; $('#fc-back').hidden=true; $('#fc-rating').hidden=true; fc.classList.remove('is-revealed'); } };
+    fc.onclick=e=>{if(e.target.closest('button'))return;flip();};
+    fc.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}};
+    const space=e=>{if(e.code!=='Space'||e.repeat||e.isComposing)return;const t=e.target;if(t&&(['INPUT','TEXTAREA','BUTTON'].includes(t.tagName)||t.isContentEditable))return;e.preventDefault();flip();};
+    document.addEventListener('keydown',space);
+    if(bunny)bunny.onclick=e=>{e.stopPropagation();playWord(w,false);revealed=false;$('#fc-front').hidden=false;$('#fc-back').hidden=true;$('#fc-rating').hidden=true;fc.classList.remove('is-revealed');toast('🐰 Cùng học lại từ này nhé!');};
+    root.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{
+      const g=+b.dataset.g;
+      item.card.reviewHistory=Array.isArray(item.card.reviewHistory)?item.card.reviewHistory:[];
+      item.card.reviewHistory.push({status:g===2?'mastered':g===1?'learning':'relearn',grade:g,at:new Date().toISOString(),mode:'flashcard'});
+      if(item.card.reviewHistory.length>50)item.card.reviewHistory=item.card.reviewHistory.slice(-50);
+      await grade(item,g);
+    });
   }
   function listenCard(item){const w=item.w;
     frame(`<div class="center" style="padding:10px 0 4px">
@@ -2031,7 +2076,7 @@ async function tcTests(body){
   const resAgg={}; rows.forEach(r=>(r.results||[]).forEach(x=>{const a=resAgg[x.tid]||(resAgg[x.tid]={done:0,sum:0,scored:0});a.done++;if(typeof x.score==='number'){a.sum+=x.score;a.scored++;}}));
   let tab='list', filterStatus='all', filterLesson='all', filterType='all';
   let selectedBankIds=new Set();
-  const lessonOpts=(typeof LESSONS!=='undefined'?LESSONS:[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('');
+  const lessonOpts=BANK_LESSON_OPTIONS.map(l=>`<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('');
   const typeName={dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt','translate-zhvi':'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung','translate-vizh':'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu','sentence-order':'Sắp xếp câu',compose_sentence:'Đặt câu',compose:'Đặt câu',read_aloud:'Luyện đọc','read-aloud':'Luyện đọc',recognize:'Nhận diện nghĩa',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',listen:'Nghe → gõ chữ',mean:'Chọn nghĩa',flash:'Thẻ lật'};
   const statusName={draft:'Bản nháp',published:'Đã phát hành',rejected:'Đã từ chối'};
   function render(){
@@ -2142,7 +2187,7 @@ async function tcTests(body){
   function bulkEditBankQuestions(ids){
     const overlay=document.createElement('div');overlay.className='modal-backdrop';
     overlay.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(20,35,55,.48);display:flex;align-items:center;justify-content:center;padding:16px';
-    overlay.innerHTML=`<div class="modal" style="background:#fff;width:min(560px,96vw);max-height:90vh;overflow:auto;padding:22px;border-radius:18px;box-shadow:0 18px 60px #10243b44"><div class="spread"><h3>Sửa hàng loạt (${ids.length} câu)</h3><button class="linklike" id="bulk-close">✕</button></div><p class="muted">Chỉ cập nhật những trường bạn chọn. Để nguyên lựa chọn “Không thay đổi” nếu muốn giữ dữ liệu hiện tại.</p><label>Dạng bài</label><select id="bulk-type" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><label style="display:block;margin-top:12px">Bài học</label><select id="bulk-lesson" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${(LESSONS||[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('')}</select><label style="display:block;margin-top:12px">Trạng thái</label><select id="bulk-status" class="ansbox" style="width:100%"><option value="">Không thay đổi</option><option value="draft">Bản nháp / Thu hồi</option><option value="published">Đã phát hành</option><option value="rejected">Từ chối</option></select><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" id="bulk-save">Áp dụng cho ${ids.length} câu</button></div></div>`;
+    overlay.innerHTML=`<div class="modal" style="background:#fff;width:min(560px,96vw);max-height:90vh;overflow:auto;padding:22px;border-radius:18px;box-shadow:0 18px 60px #10243b44"><div class="spread"><h3>Sửa hàng loạt (${ids.length} câu)</h3><button class="linklike" id="bulk-close">✕</button></div><p class="muted">Chỉ cập nhật những trường bạn chọn. Để nguyên lựa chọn “Không thay đổi” nếu muốn giữ dữ liệu hiện tại.</p><label>Dạng bài</label><select id="bulk-type" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><label style="display:block;margin-top:12px">Bài học</label><select id="bulk-lesson" class="ansbox" style="width:100%"><option value="">Không thay đổi</option>${BANK_LESSON_SELECT}</select><label style="display:block;margin-top:12px">Trạng thái</label><select id="bulk-status" class="ansbox" style="width:100%"><option value="">Không thay đổi</option><option value="draft">Bản nháp / Thu hồi</option><option value="published">Đã phát hành</option><option value="rejected">Từ chối</option></select><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" id="bulk-save">Áp dụng cho ${ids.length} câu</button></div></div>`;
     document.body.appendChild(overlay);const $m=x=>overlay.querySelector(x);const close=()=>overlay.remove();$m('#bulk-close').onclick=close;
     $m('#bulk-save').onclick=async()=>{const type=$m('#bulk-type').value,lesson=$m('#bulk-lesson').value,status=$m('#bulk-status').value;if(!type&&!lesson&&!status){toast('Hãy chọn ít nhất một trường cần thay đổi');return;}try{for(let i=0;i<ids.length;i+=400){const batch=db.batch();ids.slice(i,i+400).forEach(id=>{const patch={updatedAt:now()};if(type)patch.type=type;if(lesson)patch.lessonIds=[lesson];if(status)patch.status=status;batch.update(bankCol(STATE.code).doc(id),patch);});await batch.commit();}close();await loadBank();toast('Đã cập nhật hàng loạt');render();}catch(e){toast('Không cập nhật được: '+authErr(e));}};
   }
@@ -2152,9 +2197,9 @@ async function tcTests(body){
       <header class="xy-bank-modal-head"><div><span class="xy-bank-kicker">NGÂN HÀNG CÂU HỎI</span><h3>Thêm câu hỏi</h3><p>Nhập thủ công hoặc tải tài liệu để tách thành nhiều câu hỏi.</p></div><button class="xy-icon-close" id="bi-close" aria-label="Đóng">×</button></header>
       <div class="xy-bank-modal-body">
         <div class="xy-upload-panel"><div class="xy-upload-icon">⇧</div><div><b>Tải tài liệu từ máy tính</b><p>Hỗ trợ Excel (.xlsx, .xls), CSV, Word (.docx), PDF có thể chọn văn bản.</p><label class="btn xy-upload-btn" for="bi-file">Chọn tệp tải lên</label><input id="bi-file" type="file" accept=".xlsx,.xls,.csv,.docx,.pdf" hidden><span id="bi-file-name" class="xy-file-name">Chưa chọn tệp</span></div></div>
-        <div class="xy-import-hint">Mẹo: Excel/CSV nên có các cột <b>Nội dung câu hỏi</b>, <b>Đáp án</b>, <b>Giải thích</b>. Sau khi tải lên, bạn có thể kiểm tra và chỉnh từng câu trước khi lưu.</div>
+        <div class="xy-import-hint">Có đủ phạm vi HSK1 (15 bài), HSK2 (15 bài) và HSK3 3.0 (18 bài). Hãy chọn đúng cấp độ/bài học khớp với file đang tải lên. Excel/CSV nên có các cột <b>Nội dung câu hỏi</b>, <b>Đáp án</b>, <b>Giải thích</b>.</div>
         <div class="xy-bank-divider"><span>HOẶC NHẬP THỦ CÔNG</span></div>
-        <div class="xy-bank-form-grid"><label>Bài học<select id="b-lesson" class="ansbox">${(LESSONS||[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('')}</select></label><label>Dạng bài<select id="b-type" class="ansbox">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div>
+        <div class="xy-bank-form-grid"><label>Bài học<select id="b-lesson" class="ansbox">${BANK_LESSON_SELECT}</select></label><label>Dạng bài<select id="b-type" class="ansbox">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div>
         <label class="xy-bank-field">Nội dung câu hỏi / đề bài<textarea id="b-prompt" class="ansbox" rows="3" placeholder="Nhập câu hỏi hoặc yêu cầu bài tập..."></textarea></label>
         <label class="xy-bank-field">Đáp án / nội dung tham khảo<textarea id="b-answer" class="ansbox" rows="2" placeholder="Nhập đáp án đúng hoặc nội dung tham khảo..."></textarea></label>
         <div class="xy-bank-form-grid"><label>Từ mục tiêu (nếu có)<input id="b-target" class="ansbox" placeholder="Ví dụ: 机场"></label><label>Giải thích (không bắt buộc)<input id="b-explain" class="ansbox" placeholder="Ghi chú / giải thích đáp án"></label></div>
@@ -2176,7 +2221,7 @@ async function tcTests(body){
   }
   function editBankQuestion(q){
     const overlay=document.createElement('div');overlay.className='modal-backdrop xy-bank-overlay';
-    overlay.innerHTML=`<section class="xy-bank-modal" role="dialog" aria-modal="true"><header class="xy-bank-modal-head"><div><span class="xy-bank-kicker">NGÂN HÀNG CÂU HỎI</span><h3>Chỉnh sửa câu hỏi</h3><p>Cập nhật nội dung rồi lưu lại bản nháp.</p></div><button class="xy-icon-close" id="bclose">×</button></header><div class="xy-bank-modal-body"><div class="xy-bank-form-grid"><label>Bài học<select id="b-lesson" class="ansbox">${(LESSONS||[]).map(l=>`<option value="${esc(l.id)}">${esc(l.title||l.id)}</option>`).join('')}</select></label><label>Dạng bài<select id="b-type" class="ansbox">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div><label class="xy-bank-field">Nội dung câu hỏi / đề bài<textarea id="b-prompt" class="ansbox" rows="3"></textarea></label><label class="xy-bank-field">Đáp án / nội dung tham khảo<textarea id="b-answer" class="ansbox" rows="2"></textarea></label><div class="xy-bank-form-grid"><label>Từ mục tiêu (nếu có)<input id="b-target" class="ansbox"></label><label>Giải thích<input id="b-explain" class="ansbox"></label></div></div><footer class="xy-bank-modal-foot"><button class="btn btn-light" id="bclose2">Hủy</button><button class="btn" id="b-save">Lưu bản nháp</button></footer></section>`;
+    overlay.innerHTML=`<section class="xy-bank-modal" role="dialog" aria-modal="true"><header class="xy-bank-modal-head"><div><span class="xy-bank-kicker">NGÂN HÀNG CÂU HỎI</span><h3>Chỉnh sửa câu hỏi</h3><p>Cập nhật nội dung rồi lưu lại bản nháp.</p></div><button class="xy-icon-close" id="bclose">×</button></header><div class="xy-bank-modal-body"><div class="xy-bank-form-grid"><label>Bài học<select id="b-lesson" class="ansbox">${BANK_LESSON_SELECT}</select></label><label>Dạng bài<select id="b-type" class="ansbox">${Object.entries(typeName).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label></div><label class="xy-bank-field">Nội dung câu hỏi / đề bài<textarea id="b-prompt" class="ansbox" rows="3"></textarea></label><label class="xy-bank-field">Đáp án / nội dung tham khảo<textarea id="b-answer" class="ansbox" rows="2"></textarea></label><div class="xy-bank-form-grid"><label>Từ mục tiêu (nếu có)<input id="b-target" class="ansbox"></label><label>Giải thích<input id="b-explain" class="ansbox"></label></div></div><footer class="xy-bank-modal-foot"><button class="btn btn-light" id="bclose2">Hủy</button><button class="btn" id="b-save">Lưu bản nháp</button></footer></section>`;
     document.body.appendChild(overlay);const $m=id=>overlay.querySelector(id);$m('#b-lesson').value=(q?.lessonIds||[LESSONS[0]?.id||'L1'])[0];$m('#b-type').value=q?.type||'dictation';$m('#b-prompt').value=q?.prompt||'';$m('#b-answer').value=q?.referenceAnswer||q?.targetText||'';$m('#b-target').value=q?.targetText||'';$m('#b-explain').value=q?.explanation||'';const close=()=>overlay.remove();$m('#bclose').onclick=close;$m('#bclose2').onclick=close;
     $m('#b-save').onclick=async()=>{const lesson=$m('#b-lesson').value,typ=$m('#b-type').value,prompt=$m('#b-prompt').value.trim(),answer=$m('#b-answer').value.trim(),target=$m('#b-target').value.trim();if(!prompt||!answer){toast('Cần nhập nội dung câu hỏi và đáp án tham khảo');return;}const docId=q?.id||'T-'+Date.now();const doc={id:docId,lessonIds:[lesson],wordIds:q?.wordIds||[],skill:typ.includes('translate')?'translation':typ==='dictation'?'listening':typ==='read_aloud'?'speaking':'usage',type:typ,difficulty:q?.difficulty||2,prompt,referenceAnswer:answer,targetText:target,acceptedAnswers:typ==='dictation'||typ==='cloze'?[answer]:[],audioText:typ==='dictation'?(target||answer):'',explanation:$m('#b-explain').value.trim(),sourceType:'teacher',status:'draft',updatedAt:now(),createdAt:q?.createdAt||now()};try{await bankCol(STATE.code).doc(docId).set(doc,{merge:true});await loadBank();close();render();toast('Đã lưu bản nháp');}catch(e){toast('Không lưu được: '+authErr(e));}};
   }
