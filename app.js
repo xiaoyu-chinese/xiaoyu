@@ -1277,7 +1277,13 @@ function startGame(game,scope,lid,opts){
     fc.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip();}};
     const space=e=>{if(e.code!=='Space'||e.repeat||e.isComposing)return;const t=e.target;if(t&&(['INPUT','TEXTAREA','BUTTON'].includes(t.tagName)||t.isContentEditable))return;e.preventDefault();flip();};
     document.addEventListener('keydown',space);
-    if(bunny)bunny.onclick=e=>{e.stopPropagation();playWord(w,false);revealed=false;$('#fc-front').hidden=false;$('#fc-back').hidden=true;$('#fc-rating').hidden=true;fc.classList.remove('is-revealed');toast('🐰 Cùng học lại từ này nhé!');};
+    if(bunny)bunny.onclick=e=>{
+      e.preventDefault();e.stopPropagation();
+      // Nhấn thỏ mở phần xem lại từ hiện tại và hiện các mức tự đánh giá.
+      if(!revealed) reveal();
+      playWord(w,false);
+      toast('🐰 Cùng ôn lại từ này nhé! Hãy chọn mức độ ghi nhớ ở phía dưới.');
+    };
     root.querySelectorAll('[data-g]').forEach(b=>b.onclick=async()=>{
       const g=+b.dataset.g;
       item.card.reviewHistory=Array.isArray(item.card.reviewHistory)?item.card.reviewHistory:[];
