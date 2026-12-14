@@ -1044,3 +1044,18 @@ body.xy-study-mode #app .practice-card:not(:has(.xy-flash-layout)) .practice-fee
   flex:0 0 auto;
   max-width:100%;
 }
+
+/* XiaoYu flashcard: fixed viewport, never show an inner scrollbar on the back. */
+body.xy-study-mode #app .xy-flash-side{min-height:0!important;overflow:hidden!important;align-items:stretch!important;padding:clamp(7px,1.1vh,14px) clamp(8px,1vw,16px)!important}
+body.xy-study-mode #app .xy-flash-back{height:100%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important;overflow-y:hidden!important;overscroll-behavior:none!important;justify-content:flex-start!important;align-items:flex-start!important;gap:clamp(3px,.65vh,7px)!important;padding:2px 4px!important}
+body.xy-study-mode #app .xy-flash-back>*{flex:0 1 auto!important;min-height:0!important;max-width:100%!important}
+body.xy-study-mode #app .xy-flash-section-title{font-size:clamp(.78rem,1.55vh,1.12rem)!important;line-height:1.15!important;margin-top:2px!important}
+body.xy-study-mode #app .xy-flash-pinyin{font-size:clamp(.9rem,1.8vh,1.3rem)!important;padding:5px 12px!important;line-height:1.15!important}
+body.xy-study-mode #app .xy-flash-meaning{font-size:clamp(.82rem,1.55vh,1.15rem)!important;padding:5px 12px!important;line-height:1.15!important}
+body.xy-study-mode #app .xy-flash-example{margin:2px 0 0!important;padding-left:10px!important;min-height:0!important}
+body.xy-study-mode #app .xy-flash-example .zh{font-size:clamp(.68rem,1.25vh,.98rem)!important;line-height:1.2!important;white-space:normal!important;overflow-wrap:anywhere!important}
+body.xy-study-mode #app .xy-flash-example .vi{font-size:clamp(.62rem,1.05vh,.82rem)!important;line-height:1.15!important;white-space:normal!important;overflow-wrap:anywhere!important}
+#app .xy-current-lesson-picker{max-width:560px}
+#app .xy-current-lesson-picker label{display:block;margin-bottom:5px;font-weight:750;color:#58758e}
+#app .xy-current-lesson-picker small{display:block;margin-top:5px}
+@media(max-width:760px){body.xy-study-mode #app .xy-flash-back{gap:3px!important}body.xy-study-mode #app .xy-flash-example .zh{font-size:clamp(.62rem,1.6vw,.82rem)!important}body.xy-study-mode #app .xy-flash-example .vi{font-size:clamp(.58rem,1.35vw,.72rem)!important}}

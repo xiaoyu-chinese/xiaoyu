@@ -1043,7 +1043,9 @@ async function pagePractice(){
   try{if(STATE.code){const snap=await bankCol(STATE.code).where('status','==','published').get();publishedBank=snap.docs.map(d=>({id:d.id,...d.data()}));}}catch(e){console.warn('Không tải được câu hỏi đã phát hành',e);}
   let practiceData={attempts:[],assignments:[],notifications:[],manualGrades:[]};
   try{practiceData=await loadStudentPracticeData();}catch(e){console.warn('Không tải được tiến độ luyện tập',e);}
-  if(!PRAC.lid)PRAC.lid=STATE.lesson||(lessons[0]&&lessons[0].id)||null;
+  // Ưu tiên bài có từ vựng đã được học/đã ôn gần nhất; nếu chưa có tiến độ thì dùng bài đang mở.
+  const latestStudiedLesson=[...lessons].reverse().find(l=>(l.words||[]).some(w=>CARDS[w.id]&&Number(CARDS[w.id].seen||0)>0));
+  if(!PRAC.lid||!lessons.some(l=>l.id===PRAC.lid))PRAC.lid=(latestStudiedLesson&&latestStudiedLesson.id)||STATE.lesson||(lessons[0]&&lessons[0].id)||null;
   const currentIndex=Math.max(0,lessons.findIndex(l=>l.id===PRAC.lid));
   const maxLesson=lessons[currentIndex]||lessons[0];
   if(!PRAC.from||!lessons.some(l=>l.id===PRAC.from))PRAC.from=lessons[0]?.id||null;
@@ -1094,13 +1096,14 @@ async function pagePractice(){
     ${practiceData.notifications.length?`<section class="xy-practice-section xy-notification-panel"><div class="xy-section-heading"><h3>🔔 Thông báo của bạn</h3></div>${practiceData.notifications.slice(0,5).map(n=>{const g=practiceData.manualGrades.find(x=>x.id===n.requestId);return `<div class="xy-assignment-row"><div><b>${esc(n.title||'Thông báo')}</b><small>${esc(n.message||'')} · ${n.createdAt?new Date(n.createdAt).toLocaleString('vi-VN'):''}</small>${g&&g.status==='graded'?`<small><b>Điểm giáo viên: ${g.teacherScore}/100</b> · ${esc(g.teacherComment||'')}</small>`:''}</div>${n.type==='manual_grading_result'?'<span class="pill g">Đã có kết quả</span>':''}</div>`;}).join('')}</section>`:''}
     ${practiceData.assignments.length?`<section class="xy-practice-section"><div class="xy-section-heading"><div><span class="xy-eyebrow">TEACHER ASSIGNMENTS</span><h3>📌 Bài tập bắt buộc</h3></div><span class="pill y">${practiceData.assignments.filter(a=>!practiceData.attempts.some(x=>x.assignmentId===a.id)).length} chưa hoàn thành</span></div><div class="xy-assignment-list">${assignmentCards}</div></section>`:''}
     <section class="xy-practice-section"><div class="xy-section-heading"><div><span class="xy-eyebrow">A–C · ÔN TẬP THEO BÀI HỌC</span><h3>🎲 Luyện tập từ vựng</h3><p>Chọn phạm vi bài học rồi sử dụng các hoạt động ôn tập. Những hoạt động này không bị chia thành bộ câu hỏi cố định.</p></div></div>
-      <div class="xy-scope-panel"><b>1. Chọn phạm vi kiến thức</b><div class="seg" id="prac-scope">${scopes.map(x=>`<button data-s="${x.k}" class="${PRAC.scope===x.k?'on':''}">${x.t}</button>`).join('')}</div><div id="prac-range" style="margin-top:12px" ${PRAC.scope==='range'?'':'hidden'}><div class="grid cols2"><div><label for="prac-from">Từ bài</label><select id="prac-from" class="ansbox" style="width:100%">${options}</select></div><div><label for="prac-to">Đến bài</label><select id="prac-to" class="ansbox" style="width:100%">${options}</select></div></div></div><p class="muted" id="prac-scope-note">${practiceScopeDescription(PRAC.scope,PRAC.lid,PRAC.from,PRAC.to)}</p></div>
+      <div class="xy-scope-panel"><b>1. Chọn phạm vi kiến thức</b><div class="seg" id="prac-scope">${scopes.map(x=>`<button data-s="${x.k}" class="${PRAC.scope===x.k?'on':''}">${x.t}</button>`).join('')}</div><div id="prac-current-lesson" class="xy-current-lesson-picker" style="margin-top:12px" ${PRAC.scope==='lesson'?'':'hidden'}><label for="prac-lesson">Chọn bài học</label><select id="prac-lesson" class="ansbox" style="width:100%">${options}</select><small class="muted">Mặc định là bài mới nhất đã có tiến độ học. Bạn có thể chọn bài khác trong danh sách.</small></div><div id="prac-range" style="margin-top:12px" ${PRAC.scope==='range'?'':'hidden'}><div class="grid cols2"><div><label for="prac-from">Từ bài</label><select id="prac-from" class="ansbox" style="width:100%">${options}</select></div><div><label for="prac-to">Đến bài</label><select id="prac-to" class="ansbox" style="width:100%">${options}</select></div></div></div><p class="muted" id="prac-scope-note">${practiceScopeDescription(PRAC.scope,PRAC.lid,PRAC.from,PRAC.to)}</p></div>
       ${groups.map(gr=>`<div class="xy-practice-group"><h4>${gr.t}</h4><div class="xy-practice-type-grid">${gr.games.map(x=>{const m=practiceTypeMeta(x.g);return `<button class="xy-type-card" data-g="${x.g}" style="--type-bg:${m[3]};--type-accent:${m[4]}"><span class="xy-type-emoji">${x.ic}</span><img src="assets/rabbits/${m[5]}" alt="" loading="lazy"><b>${x.t}</b><small>${x.d}</small><span class="xy-type-action">Luyện ngay <span>→</span></span></button>`;}).join('')}</div></div>`).join('')}
     </section>
     <section class="xy-practice-section xy-bank-section">${bankContent}</section>
     <section class="xy-practice-section"><div class="xy-section-heading"><div><span class="xy-eyebrow">LEARNING HISTORY</span><h3>📈 Lịch sử luyện tập</h3></div></div>${practiceData.attempts.length?`<div class="xy-attempt-list">${practiceData.attempts.sort((a,b)=>(b.completedAt||0)-(a.completedAt||0)).slice(0,12).map(a=>`<div><div><b>${esc(a.typeLabel||a.type||'Bài luyện tập')} ${a.setNumber?`· Bộ ${a.setNumber}`:''}</b><small>${a.completedAt?new Date(a.completedAt).toLocaleString('vi-VN'):'—'} · ${a.total||0} câu · ${a.correct||0} đúng</small></div><strong>${a.officialScore??a.score??'—'}/100</strong></div>`).join('')}</div>`:'<p class="muted">Bạn chưa có lượt luyện tập nào được lưu.</p>'}</section>
   </div>`);
-  const fromEl=$('#prac-from'),toEl=$('#prac-to');if(fromEl)fromEl.value=PRAC.from;if(toEl)toEl.value=PRAC.to;
+  const fromEl=$('#prac-from'),toEl=$('#prac-to'),lessonEl=$('#prac-lesson');if(fromEl)fromEl.value=PRAC.from;if(toEl)toEl.value=PRAC.to;if(lessonEl)lessonEl.value=PRAC.lid;
+  if(lessonEl)lessonEl.onchange=()=>{PRAC.lid=lessonEl.value;pagePractice();};
   root.querySelectorAll('#prac-scope [data-s]').forEach(b=>b.onclick=()=>{PRAC.scope=b.dataset.s;pagePractice();});
   if(fromEl)fromEl.onchange=()=>{PRAC.from=fromEl.value;if(lessonNumber(PRAC.from)>lessonNumber(PRAC.to))PRAC.to=PRAC.from;pagePractice();};
   if(toEl)toEl.onchange=()=>{PRAC.to=toEl.value;if(lessonNumber(PRAC.to)<lessonNumber(PRAC.from))PRAC.from=PRAC.to;pagePractice();};
@@ -1159,7 +1162,7 @@ async function submitManualGradeRequest(set,assignment,q,result){
 }
 
 function practiceScopeDescription(scope,lid,from,to){
-  if(scope==='lesson')return 'Đang chọn: bài hiện tại.';
+  if(scope==='lesson'){const l=LESSONS.find(x=>x.id===lid);return `Đang chọn: ${l?l.title:'bài hiện tại'}.`;}
   if(scope==='range')return `Đang chọn: ${from||'—'} đến ${to||'—'}.`;
   if(scope==='weak')return 'Đang chọn: các từ đã có lịch sử trả lời sai.';
   return 'Đang chọn: toàn bộ bài đã học.';
