@@ -1046,9 +1046,11 @@ async function pagePractice(){
   if(!PRAC.lid)PRAC.lid=STATE.lesson||(lessons[0]&&lessons[0].id)||null;
   const currentIndex=Math.max(0,lessons.findIndex(l=>l.id===PRAC.lid));
   const maxLesson=lessons[currentIndex]||lessons[0];
-  if(!PRAC.from)PRAC.from=lessons[0]?.id||null;if(!PRAC.to)PRAC.to=maxLesson?.id||null;
-  const learnedLessons=lessons.slice(0,currentIndex+1);
-  const options=learnedLessons.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join('');
+  if(!PRAC.from||!lessons.some(l=>l.id===PRAC.from))PRAC.from=lessons[0]?.id||null;
+  if(!PRAC.to||!lessons.some(l=>l.id===PRAC.to))PRAC.to=maxLesson?.id||null;
+  // Cho phép chọn toàn bộ bài đã có trong giáo trình, không khóa theo bài đang mở.
+  const selectableLessons=lessons;
+  const options=selectableLessons.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join('');
   const scopes=[{k:'lesson',t:'Bài hiện tại'},{k:'recent',t:'3 bài gần nhất'},{k:'range',t:'Chọn khoảng bài'},{k:'weak',t:'Nội dung thường sai'},{k:'all',t:'Tất cả bài đã học'}];
   const groups=[
     {t:'A · Nhận diện từ',games:[{g:'mean',ic:'🎯',t:'Chọn nghĩa',d:'Ôn nghĩa từ vựng trong bài học'},{g:'flash',ic:'📇',t:'Thẻ lật',d:'Ôn chữ Hán, pinyin và nghĩa'}]},
