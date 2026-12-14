@@ -48,6 +48,25 @@ const stuCol=c=>clsRef(c).collection('students');
 const stuRef=(c,s)=>stuCol(c).doc(s);
 const cardsCol=(c,s)=>stuRef(c,s).collection('cards');
 const sessCol=(c,s)=>stuRef(c,s).collection('sessions');
+// Hồ sơ học tập hợp nhất: ghi nhật ký theo UID học viên, tách khỏi dữ liệu bài làm.
+const learningActivityCol=(c,s)=>stuRef(c,s).collection('learningActivity');
+async function logLearningActivity(data){
+  if(!FB_OK||!STATE.code||!STATE.sid)return null;
+  const record={...data,occurredAt:Date.now(),courseId:STATE.courseId||'',lessonId:data.lessonId||STATE.lesson||'',source:'xiaoyu-learning-profile-v2'};
+  try{return await learningActivityCol(STATE.code,STATE.sid).add(record);}catch(e){console.warn('Không lưu được nhật ký học tập',e);return null;}
+}
+function localDateTime(ts){if(!ts)return '—';return new Date(ts).toLocaleString('vi-VN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});}
+function beginActiveTracker(){
+  let active=0,last=Date.now(),stopped=false;const idleMs=60000;
+  const mark=()=>{if(!document.hidden)last=Date.now();};
+  const visibility=()=>{last=Date.now();};
+  const events=['pointerdown','keydown','touchstart','input','change'];
+  events.forEach(ev=>document.addEventListener(ev,mark,{passive:true}));document.addEventListener('visibilitychange',visibility);
+  const timer=setInterval(()=>{const t=Date.now();if(!stopped&&!document.hidden&&t-last<=idleMs)active+=Math.min(15,Math.max(0,(t-last)/1000));last=t;},15000);
+  return {stop(){if(stopped)return Math.round(active);stopped=true;clearInterval(timer);events.forEach(ev=>document.removeEventListener(ev,mark));document.removeEventListener('visibilitychange',visibility);return Math.round(active);}};
+}
+function learningStatusLabel(x){return ({completed:'Đã hoàn thành',paused:'Đã tạm dừng',in_progress:'Đang thực hiện',pending:'Chờ giáo viên chấm',graded:'Đã chấm',not_started:'Chưa bắt đầu'})[x]||'Đã ghi nhận';}
+
 const testsCol=c=>clsRef(c).collection('tests');
 const bankCol=c=>clsRef(c).collection('questionBank');
 const practiceSettingsRef=c=>clsRef(c).collection('practiceSettings').doc('config');
@@ -182,7 +201,7 @@ const NAV_GROUPS=[
 ];
 function xtopbar(){const nm=(ME&&ME.name)||(auth&&auth.currentUser&&auth.currentUser.displayName)||'';return `<div class="xtop">
   <a class="xbrand" href="#" data-r="home"><img src="avatar.png" alt="XiaoYu"><div><b>XiaoYu Chinese</b><small>Học tiếng Trung – Vững tương lai</small></div></a>
-  <div class="xtop-r">${nm?`<span class="xy-top-greeting">Xin chào, ${esc(nm)} 👋</span>`:''}<button class="xbell" data-r="_help" title="Hướng dẫn sử dụng" style="border:none;background:none;cursor:pointer;font-size:1.1rem">❔</button><div class="xbell">🔔</div><img class="xava" src="avatar.png" alt="Avatar"></div>
+  <div class="xtop-r">${nm?`<span class="xy-top-greeting">Xin chào, ${esc(nm)} 👋</span>`:''}<button class="xbell" data-r="_help" title="Hướng dẫn sử dụng" style="border:none;background:none;cursor:pointer;font-size:1.1rem">❔</button><button class="xbell" data-r="_notifications" title="Thông báo" style="border:0;background:none;cursor:pointer">🔔</button><img class="xava" src="avatar.png" alt="Avatar"></div>
 </div>`;}
 function xcourse(){const cid=esc(STATE.courseId||'HSK3');
   return `<div class="xcourse" style="background-image:url(hsk3.jpg)"><span class="xtag">KHÓA HỌC ${cid}</span><h2>${cid}</h2><small>Tự tin nói – Hiểu sâu hơn</small></div>`;}
@@ -203,8 +222,14 @@ function shell(inner,rail){
     const r=b.dataset.r;
     if(r==='_out'){liveCleanup();STATE.sid=null;STATE.role=null;ME=null;CARDS={};viewLanding();return;}
     if(r==='_help'){ showOnboarding(true); return; }
+    if(r==='_notifications'){ pageNotifications(); return; }
     go(r);
   });
+}
+async function pageNotifications(){
+  let rows=[];try{const snap=await clsRef(STATE.code).collection('studentNotifications').where('uid','==',STATE.sid).get();rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));}catch(e){console.warn(e);}
+  shell(`<section class="card"><div class="spread"><h2>🔔 Thông báo</h2><span class="pill">${rows.filter(x=>!x.read).length} chưa đọc</span></div>${rows.length?rows.map(n=>`<article class="soft" style="padding:12px;margin:9px 0"><b>${esc(n.title||'Thông báo')}</b><p>${esc(n.message||'')}</p><small class="muted">${localDateTime(n.createdAt)}</small>${n.type==='manual_grading_result'?`<p><b>Điểm giáo viên:</b> ${n.teacherScore??'Đã có kết quả'} · ${esc(n.teacherComment||'')}</p>`:''}</article>`).join(''):'<p class="muted">Bạn chưa có thông báo mới.</p>'}</section>`);
+  rows.filter(x=>!x.read).forEach(n=>clsRef(STATE.code).collection('studentNotifications').doc(n.id).update({read:true,readAt:Date.now()}).catch(()=>{}));
 }
 function go(r){ ROUTE=r; liveCleanup();
   if(r==='home')return pageHome();
@@ -1060,14 +1085,14 @@ async function runPracticeSet(set,assignment){
   const questions=set.items.slice();let index=0,answers=[],startedAt=Date.now(),activeMs=0,lastActivity=Date.now();
   const noteActivity=()=>{const t=Date.now();activeMs+=Math.min(60000,Math.max(0,t-lastActivity));lastActivity=t;};
   ['pointerdown','keydown','input'].forEach(ev=>document.addEventListener(ev,noteActivity,true));
-  const type=set.type;const m=practiceTypeMeta(type);const pendingManualRequests=[];
+  const type=set.type;const m=practiceTypeMeta(type);const pendingManualRequests=[];const activeTracker=beginActiveTracker();const activityRef=await logLearningActivity({eventType:'practice_set',title:`${m[0]} · Bộ ${set.number}`,activityType:type,setId:set.id,setNumber:set.number,assignmentId:assignment?.id||null,required:!!assignment,startedAt,status:'in_progress',totalQuestions:questions.length});
   const label=m[0];
   function draw(){
     if(index>=questions.length)return finish();
     const q=questions[index],prompt=q.prompt||q.targetText||'Câu hỏi';
     const hasAudio=!!q.audioText;
     shell(`<div class="xy-set-runner" style="--set-bg:${m[3]};--set-accent:${m[4]}"><div class="xy-runner-head"><button class="linklike" id="set-exit">← Thoát</button><span>${esc(label)} · Bộ ${set.number}</span><b>${index+1}/${questions.length}</b></div><div class="progressbar"><i style="width:${Math.round(index/questions.length*100)}%"></i></div><div class="xy-runner-card"><img src="assets/rabbits/${m[5]}" alt="Thỏ XiaoYu"/><span class="pill">Câu ${index+1}</span><h2>${esc(prompt)}</h2>${hasAudio?'<button class="btn btn-light" id="set-audio">🔊 Nghe câu hỏi</button>':''}<textarea id="set-answer" class="ansbox" rows="4" placeholder="Nhập câu trả lời của bạn..."></textarea><div id="set-feedback"></div><button class="btn block" id="set-check">Kiểm tra câu trả lời</button></div></div>`);
-    $('#set-exit').onclick=()=>{if(confirm('Thoát bộ luyện tập? Tiến độ chưa hoàn thành sẽ không được tính là một lượt hoàn tất.')){['pointerdown','keydown','input'].forEach(ev=>document.removeEventListener(ev,noteActivity,true));pagePractice();}};
+    $('#set-exit').onclick=()=>{if(confirm('Thoát bộ luyện tập? Tiến độ chưa hoàn thành sẽ được lưu là đã tạm dừng.')){const endedAt=Date.now(),activeSeconds=activeTracker.stop();['pointerdown','keydown','input'].forEach(ev=>document.removeEventListener(ev,noteActivity,true));if(activityRef)activityRef.update({endedAt,activeSeconds,elapsedSeconds:Math.round((endedAt-startedAt)/1000),answered:answers.filter(Boolean).length,answers:answers.filter(Boolean),status:'paused'}).catch(()=>{});pagePractice();}};
     const au=$('#set-audio');if(au)au.onclick=()=>playSmartAudio(AI_BASE.replace(/\/$/,'')+'/tts?text='+encodeURIComponent(q.audioText),q.audioText,false);
     $('#set-check').onclick=async()=>{
       const btn=$('#set-check'),answer=$('#set-answer').value.trim();if(!answer)return toast('Bạn hãy nhập câu trả lời trước nhé');btn.disabled=true;btn.textContent='Đang kiểm tra…';
@@ -1086,10 +1111,10 @@ async function runPracticeSet(set,assignment){
     };
   }
   async function finish(){
-    const correct=answers.filter(a=>a&&a.correct).length,total=answers.length,score=total?Math.round(answers.reduce((n,a)=>n+(a?.score||0),0)/total):0;
-    const doc={uid:STATE.sid,studentName:(ME&&ME.name)||auth?.currentUser?.displayName||'',setId:set.id,setNumber:set.number,type,typeLabel:label,lessonIds:[...new Set(questions.flatMap(q=>q.lessonIds||[]))],assignmentId:assignment?.id||null,required:!!assignment,answers,total,correct,score,startedAt,completedAt:Date.now(),durationMs:Date.now()-startedAt,activeDurationMs:activeMs+Math.min(60000,Math.max(0,Date.now()-lastActivity))};
+    const correct=answers.filter(a=>a&&a.correct).length,total=answers.length,score=total?Math.round(answers.reduce((n,a)=>n+(a?.score||0),0)/total):0;const completedAt=Date.now(),activeSeconds=activeTracker.stop();
+    const doc={uid:STATE.sid,studentName:(ME&&ME.name)||auth?.currentUser?.displayName||'',setId:set.id,setNumber:set.number,type,typeLabel:label,lessonIds:[...new Set(questions.flatMap(q=>q.lessonIds||[]))],assignmentId:assignment?.id||null,required:!!assignment,answers,total,correct,score,startedAt,completedAt,durationMs:completedAt-startedAt,activeDurationMs:activeSeconds*1000};
     ['pointerdown','keydown','input'].forEach(ev=>document.removeEventListener(ev,noteActivity,true));
-    try{const attemptRef=await clsRef(STATE.code).collection('practiceAttempts').add(doc);for(const requestId of pendingManualRequests){await clsRef(STATE.code).collection('manualGrading').doc(requestId).update({attemptDocId:attemptRef.id});}if(assignment)await clsRef(STATE.code).collection('practiceAssignments').doc(assignment.id).collection('submissions').doc(STATE.sid).set({uid:STATE.sid,attemptId:attemptRef.id,score,completedAt:Date.now(),status:'submitted'},{merge:true});}catch(e){console.error(e);toast('Không lưu được kết quả. Kiểm tra quyền Firestore rồi thử lại.');return;}
+    try{const attemptRef=await clsRef(STATE.code).collection('practiceAttempts').add(doc);for(const requestId of pendingManualRequests){await clsRef(STATE.code).collection('manualGrading').doc(requestId).update({attemptDocId:attemptRef.id});}if(assignment)await clsRef(STATE.code).collection('practiceAssignments').doc(assignment.id).collection('submissions').doc(STATE.sid).set({uid:STATE.sid,attemptId:attemptRef.id,score,completedAt,status:'submitted'},{merge:true});if(activityRef)await activityRef.update({attemptId:attemptRef.id,endedAt:completedAt,activeSeconds,elapsedSeconds:Math.round((completedAt-startedAt)/1000),answered:total,correct,wrong:total-correct,score,status:'completed'});}catch(e){console.error(e);toast('Không lưu được kết quả. Kiểm tra quyền Firestore rồi thử lại.');return;}
     shell(`<div class="xy-set-result"><img src="assets/rabbits/rabbit-pose-3.png" alt="Thỏ XiaoYu"><span class="xy-eyebrow">PRACTICE COMPLETED</span><h2>Bạn đã hoàn thành Bộ ${set.number}! 🎉</h2><strong>${score}/100</strong><p>${correct}/${total} câu đạt theo tiêu chí hiện tại</p><div class="xy-result-actions"><button class="btn" id="set-again">Làm lại bộ này</button><button class="btn btn-light" id="set-back">Về trung tâm luyện tập</button></div><div class="xy-result-details">${answers.map((a,i)=>`<div><b>Câu ${i+1}</b><span>${a.officialScore??a.score??'—'}/100</span><small>${esc(a.prompt)}</small><p>${esc(a.answer)}</p></div>`).join('')}</div></div>`);
     $('#set-again').onclick=()=>runPracticeSet(set,assignment);$('#set-back').onclick=()=>pagePractice();
   }
@@ -1099,6 +1124,7 @@ async function submitManualGradeRequest(set,assignment,q,result){
   try{
     const data={uid:STATE.sid,studentName:(ME&&ME.name)||auth?.currentUser?.displayName||'',classCode:STATE.code,assignmentId:assignment?.id||null,setId:set.id,setNumber:set.number,type:set.type,typeLabel:practiceTypeMeta(set.type)[0],questionId:q.id,questionPrompt:q.prompt||'',studentAnswer:result.answer,referenceAnswer:result.referenceAnswer,aiScore:result.aiScore,aiFeedback:result.feedback,status:'pending',createdAt:Date.now()};
     const ref=await clsRef(STATE.code).collection('manualGrading').add(data);
+    await clsRef(STATE.code).collection('teacherNotifications').add({uid:STATE.sid,studentName:data.studentName,type:'manual_grading_request',requestId:ref.id,title:'Có bài mới cần chấm',message:`${data.studentName||'Học viên'} gửi yêu cầu chấm ${data.typeLabel}.`,read:false,createdAt:Date.now()}).catch(e=>console.warn('Không tạo được thông báo giáo viên',e));
     toast('Đã gửi yêu cầu chấm thủ công');return ref.id;
   }catch(e){console.error(e);toast('Chưa gửi được yêu cầu. Vui lòng thử lại.');return null;}
 }
@@ -1136,7 +1162,7 @@ function startTemplatePractice(kind, sourceWords){
   const shuffle=a=>{const x=a.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]];}return x;};
   const take=shuffle(words).slice(0,Math.min(10,words.length));
   const labels={recognize:'Nhận diện nghĩa',dictation:'Nghe chép chính tả · 听写',pinyin:'Viết pinyin',cloze:'Điền từ vào câu', 'translate-zhvi':'Dịch Trung → Việt','translate-vizh':'Dịch Việt → Trung','sentence-order':'Sắp xếp từ thành câu',compose:'Đặt câu với từ mục tiêu','read-aloud':'Ghi âm và luyện đọc'};
-  let index=0,correct=0,completed=0,checked=false,streak=0,mediaRecorder=null,recordedChunks=[],recordingUrl=null,stream=null;
+  let index=0,correct=0,completed=0,checked=false,streak=0,mediaRecorder=null,recordedChunks=[],recordingUrl=null,stream=null,templateAnswers=[];const templateStartedAt=Date.now(),templateTracker=beginActiveTracker();const templateActivityPromise=logLearningActivity({eventType:'template_practice',title:labels[kind]||kind,activityType:kind,startedAt:templateStartedAt,status:'in_progress',required:false,lessonId:STATE.lesson});
   const cleanupRecording=()=>{try{if(mediaRecorder&&mediaRecorder.state==='recording')mediaRecorder.stop();}catch(e){}try{if(stream)stream.getTracks().forEach(t=>t.stop());}catch(e){}try{if(recordingUrl)URL.revokeObjectURL(recordingUrl);}catch(e){}mediaRecorder=null;stream=null;recordingUrl=null;recordedChunks=[];};
   // Enter: kiểm tra trước, sau khi hiện phản hồi thì chuyển sang câu kế tiếp.
   const templateEnter=e=>{
@@ -1158,6 +1184,7 @@ function startTemplatePractice(kind, sourceWords){
     if(index>=take.length){
       document.removeEventListener('keydown',templateEnter);
       setStudyMode(false);
+      const templateEndedAt=Date.now(),templateActiveSeconds=templateTracker.stop();templateActivityPromise.then(async ref=>{if(!FB_OK||!STATE.code||!STATE.sid)return;const attempt={uid:STATE.sid,studentName:(ME&&ME.name)||auth?.currentUser?.displayName||'',setId:`template-${kind}`,setNumber:1,type:kind,typeLabel:labels[kind]||kind,lessonIds:[...new Set(take.map(w=>w.lessonId).filter(Boolean))],assignmentId:null,required:false,answers:templateAnswers,total:templateAnswers.length,correct,score:Math.round(correct/Math.max(1,completed)*100),startedAt:templateStartedAt,completedAt:templateEndedAt,durationMs:templateEndedAt-templateStartedAt,activeDurationMs:templateActiveSeconds*1000};const attemptRef=await clsRef(STATE.code).collection('practiceAttempts').add(attempt);if(ref)await ref.update({attemptId:attemptRef.id,endedAt:templateEndedAt,activeSeconds:templateActiveSeconds,elapsedSeconds:Math.round((templateEndedAt-templateStartedAt)/1000),reviewed:completed,correct,wrong:Math.max(0,completed-correct),score:attempt.score,answers:templateAnswers,status:'completed'});}).catch(e=>console.warn('Không lưu được lượt template',e));
       shell(`<div class="card"><h2>🎉 Hoàn thành bài luyện</h2><p>Bạn đã hoàn thành ${completed}/${take.length} nhiệm vụ.</p><div class="soft" style="padding:16px;margin:12px 0"><b>Số câu tự chấm đúng: ${correct}</b><p class="muted" style="margin:6px 0 0">Các bài dịch, đặt câu và luyện đọc được tự đối chiếu hoặc tự đánh giá; hệ thống không tự nhận là đã chấm chính xác ngữ nghĩa/phát âm.</p></div><button class="btn" id="back-templates">Quay lại trung tâm luyện tập</button></div>`);
       $('#back-templates').onclick=()=>pagePractice();return;
     }
@@ -1191,28 +1218,28 @@ function startTemplatePractice(kind, sourceWords){
       play.onclick=()=>{if(recordingUrl){const a=new Audio(recordingUrl);a.play().catch(()=>status.textContent='Không phát được bản ghi trên thiết bị này.');}};
       
     }
-    $('#template-exit').onclick=()=>{document.removeEventListener('keydown',templateEnter);cleanupRecording();setStudyMode(false);pagePractice();};
+    $('#template-exit').onclick=()=>{document.removeEventListener('keydown',templateEnter);cleanupRecording();setStudyMode(false);const endedAt=Date.now(),activeSeconds=templateTracker.stop();templateActivityPromise.then(ref=>ref&&ref.update({endedAt,activeSeconds,elapsedSeconds:Math.round((endedAt-templateStartedAt)/1000),reviewed:completed,correct,wrong:Math.max(0,completed-correct),status:'paused'})).catch(()=>{});pagePractice();};
     let orderSelected=[];
     if(kind==='sentence-order'){
       const paint=()=>{$('#order-answer').innerHTML=orderSelected.map((t,i)=>`<button type="button" class="btn sm" data-remove="${i}">${esc(t)} ×</button>`).join('');root.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{orderSelected.splice(+b.dataset.remove,1);paint();});};
       root.querySelectorAll('.order-piece').forEach(b=>b.onclick=()=>{if(b.disabled)return;b.disabled=true;orderSelected.push(b.dataset.value);paint();});
       $('#order-reset').onclick=()=>{orderSelected=[];root.querySelectorAll('.order-piece').forEach(b=>b.disabled=false);paint();};
     }
-    root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>${answerWordBlock(w)}`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');});
+    root.querySelectorAll('.template-option').forEach(b=>b.onclick=()=>{if(checked)return;checked=true;const ok=b.dataset.answer===w.id;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;templateAnswers.push({questionId:w.id,prompt:`Chọn nghĩa của ${w.hanzi}`,answer:b.textContent.trim(),referenceAnswer:w.vi,score:ok?100:0,correct:ok,type:kind});$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Chính xác':'❌ Chưa đúng'} · ${esc(w.hanzi)} — ${esc(w.vi)}</div>${answerWordBlock(w)}`;root.querySelectorAll('.template-option').forEach(x=>x.disabled=true);$('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');});
     $('#template-check').onclick=async()=>{
       if(checked){index++;checked=false;renderItem();return;}
       if(extra==='read-aloud'){
         if(mediaRecorder&&mediaRecorder.state==='recording')return toast('Hãy dừng ghi âm trước khi hoàn thành');
         if(!recordingUrl)return toast('Hãy ghi âm và dừng để Gemini nhận diện trước nhé');
         if(!$('#read-status')?.textContent.includes('Gemini nhận diện:'))return toast('Đang chờ kết quả AI hoặc chưa nhận diện được.');
-        completed++;checked=true;$('#template-feedback').innerHTML='<div class="opt ok">Đã hoàn thành lượt shadowing và nhận kết quả nhận diện từ Gemini.</div>';
+        completed++;checked=true;templateAnswers.push({questionId:w.id,prompt:w.ex||w.hanzi,answer:$('#read-status')?.textContent||'Đã ghi âm',referenceAnswer:w.ex||w.hanzi,score:null,correct:null,type:kind});$('#template-feedback').innerHTML='<div class="opt ok">Đã hoàn thành lượt shadowing và nhận kết quả nhận diện từ Gemini.</div>';
       } else if(extra==='sentence-order'){
         if(orderSelected.length!==sentenceTokens(w.ex||w.hanzi).length)return toast('Hãy chọn đủ các cụm từ');
-        checked=true;const answer=orderSelected.join('');const ok=normHan(answer)===normHan(w.ex||w.hanzi);if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Đúng thứ tự!':'Chưa đúng thứ tự.'}<br><b>Câu hoàn chỉnh: ${esc(w.ex||w.hanzi)}</b><br><span class="muted">Nghĩa tiếng Việt: ${esc(w.exVi||w.vi)}</span></div>`;
+        checked=true;const answer=orderSelected.join('');const ok=normHan(answer)===normHan(w.ex||w.hanzi);if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;completed++;templateAnswers.push({questionId:w.id,prompt:'Sắp xếp thành câu hoàn chỉnh',answer,referenceAnswer:w.ex||w.hanzi,score:ok?100:0,correct:ok,type:kind});$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${ok?'✅ Đúng thứ tự!':'Chưa đúng thứ tự.'}<br><b>Câu hoàn chỉnh: ${esc(w.ex||w.hanzi)}</b><br><span class="muted">Nghĩa tiếng Việt: ${esc(w.exVi||w.vi)}</span></div>`;
       } else {
         const val=$('#template-answer')?.value||'';
         if(!val.trim())return toast('Bạn hãy nhập câu trả lời trước nhé');
-        checked=true;let ok=false,fb='';
+        checked=true;let ok=false,fb='',aiScore=null;
         if(extra==='dictation'){
           const expected=w.ex||w.hanzi;
           const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
@@ -1220,7 +1247,7 @@ function startTemplatePractice(kind, sourceWords){
             const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'dictation',source:expected,answer:val,meaning:w.exVi||w.vi||''})});
             const data=await res.json();
             if(!res.ok||data.error)throw new Error(data.error||'Gemini chưa chấm được');
-            const score=Math.max(0,Math.min(10,Number(data.score)||0));ok=score>=8;
+            const score=Math.max(0,Math.min(10,Number(data.score)||0));aiScore=Math.round(score*10);ok=score>=8;
             fb=`<b>Điểm nghe chép: ${score}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}<br><b>Câu đúng:</b> ${esc(expected)}<br><b>Nghĩa tiếng Việt:</b> ${esc(w.exVi||w.vi||'Chưa có nghĩa tham khảo')}`;
             if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;
           }catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không chấm được: '+(err.message||'Kiểm tra Worker và GEMINI_API_KEY'));}finally{button.disabled=false;}
@@ -1231,14 +1258,14 @@ function startTemplatePractice(kind, sourceWords){
           const task=extra==='self-translate-zhvi'?'zhvi':'vizh';
           const source=task==='zhvi'?(w.ex||w.hanzi):(w.exVi||w.vi);
           const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
-          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}`;const sc=Number(data.score)||0;ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
+          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}`;const sc=Number(data.score)||0;aiScore=Math.max(0,Math.min(100,Math.round(sc*10)));ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         else if(extra==='compose'){
           const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
-          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
+          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;aiScore=Math.max(0,Math.min(100,Math.round((Number(data.score)||0)*10)));ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         if(['pinyin','hanzi'].includes(extra)&&ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else if(['pinyin','hanzi'].includes(extra))streak=0;
-        completed++;
+        completed++;templateAnswers.push({questionId:w.id,prompt:extra==='dictation'?'Nghe và chép lại':extra==='compose'?`Đặt câu với ${w.hanzi}`:extra,answer:val,referenceAnswer:w.ex||w.hanzi,score:aiScore??(ok?100:0),aiScore,feedback:fb,correct:ok,type:kind});
         if(extra==='dictation'||extra==='pinyin'||extra==='hanzi')$('#template-feedback').innerHTML=`<div class="opt ${ok?'ok':'no'}">${fb}</div>`;
         else $('#template-feedback').innerHTML=`<div class="opt">${fb}</div>`;
         const el=$('#template-answer');if(el)el.disabled=true;
@@ -1256,6 +1283,7 @@ function startTemplatePractice(kind, sourceWords){
       }else if(feedback && !feedback.querySelector('.xy-answer-word-block') && !['self-translate-zhvi','self-translate-vizh'].includes(extra)){
         const reveal=document.createElement('div');reveal.className='xy-answer-word-block';reveal.innerHTML=answerWordBlock(w);feedback.appendChild(reveal);
       }
+      if(['dictation','self-translate-zhvi','self-translate-vizh','compose'].includes(extra)&&!feedback.querySelector('#template-manual-request')){const ask=document.createElement('button');ask.type='button';ask.id='template-manual-request';ask.className='btn btn-light block';ask.style.marginTop='10px';ask.textContent='📝 Nhờ giáo viên chấm thủ công';ask.onclick=async()=>{ask.disabled=true;const typeMap={'self-translate-zhvi':'translate-zhvi','self-translate-vizh':'translate-vizh'};const requestSet={id:`template-${kind}-${templateStartedAt}`,number:1,type:typeMap[extra]||kind};const requestQ={id:w.id,prompt:extra==='dictation'?(w.ex||w.hanzi):extra==='compose'?`Đặt câu với ${w.hanzi}`:(extra==='self-translate-zhvi'?(w.ex||w.hanzi):(w.exVi||w.vi)),lessonIds:[w.lessonId]};const id=await submitManualGradeRequest(requestSet,null,requestQ,{answer:val,aiScore,feedback:fb,referenceAnswer:w.ex||w.hanzi});if(!id)ask.disabled=false;else ask.textContent='✓ Đã gửi yêu cầu chấm';};feedback.appendChild(ask);}
       $('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');
     };
   }
@@ -1268,6 +1296,7 @@ function startGame(game,scope,lid,opts){
   if(!queue.length) return toast('Không có từ trong phạm vi này');
   const noSchedule=!!(opts&&opts.noSchedule);
   const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:(scope==='range'?`${lid}-${opts&&opts.rangeTo}`:scope)),noSchedule,mode:(opts&&opts.mode)||'review'};
+  const gameTracker=beginActiveTracker();const gameActivityPromise=logLearningActivity({eventType:'vocabulary_practice',title:GAME_NAMES[game]||game,activityType:game,startedAt:session.startedAt,status:'in_progress',required:false,scope:session.scope,mode:session.mode,lessonId:scope==='lesson'?lid:STATE.lesson});
   let i=0, tStart=0, streak=0;
   // Enter: kiểm tra ở lượt đầu; khi nút đổi thành Tiếp theo thì Enter chuyển câu.
   // Textarea chỉ nhận Ctrl/Cmd+Enter để giữ phím Enter cho xuống dòng.
@@ -1447,8 +1476,9 @@ function startGame(game,scope,lid,opts){
   async function finish(early){
     document.removeEventListener('keydown',gameEnter);
     setStudyMode(false);
-    session.endedAt=now(); session.dur=Math.round((session.endedAt-session.startedAt)/1000); session.week=weekOf(new Date());
+    session.endedAt=now(); session.dur=Math.round((session.endedAt-session.startedAt)/1000); session.activeSeconds=gameTracker.stop(); session.week=weekOf(new Date());
     if(session.reviewed) await sessCol(STATE.code,STATE.sid).add(session);
+    gameActivityPromise.then(ref=>ref&&ref.update({endedAt:session.endedAt,activeSeconds:session.activeSeconds,elapsedSeconds:session.dur,reviewed:session.reviewed,correct:session.correct,wrong:session.wrong,score:Math.round(session.correct/Math.max(1,session.reviewed)*100),status:early?'paused':'completed'})).catch(()=>{});
     if(early && !session.reviewed){ pageReview(); return; }
     const acc=session.reviewed?Math.round(session.correct/session.reviewed*100):0;
     shell(`<div class="card center"><div class="big">${acc>=80?'🎉':'💪'}</div><h2>${early?'Tạm dừng':'Hoàn thành'}!</h2>
@@ -1877,7 +1907,7 @@ async function tcManualQueue(body){
   body.innerHTML='<div class="soft" style="padding:24px">Đang tải bài chờ chấm…</div>';
   try{const snap=await clsRef(STATE.code).collection('manualGrading').get();const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.status==='pending'||x.status==='in_review').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
     body.innerHTML=`<section class="xy-teacher-card"><div class="spread"><div><h3>📥 Bài chờ chấm thủ công</h3><p class="muted">${rows.length} yêu cầu cần giáo viên xử lý.</p></div><span class="pill y">${rows.length} chờ chấm</span></div>${rows.length?rows.map(r=>`<article class="xy-manual-row"><div><b>${esc(r.studentName||'Học viên')}</b><small>${esc(r.typeLabel||r.type||'Bài luyện tập')} · Bộ ${r.setNumber||1} · ${r.createdAt?new Date(r.createdAt).toLocaleString('vi-VN'):''}</small><p>${esc(r.questionPrompt||'')}</p><div class="xy-student-answer">${esc(r.studentAnswer||'')}</div><small>AI: ${r.aiScore??'—'}/100 · ${esc(r.aiFeedback||'')}</small></div><button class="btn sm" data-grade="${esc(r.id)}">Mở chấm</button></article>`).join(''):'<div class="xy-empty-state"><img src="assets/rabbits/rabbit-pose-2.png" alt=""><b>Chưa có bài chờ chấm</b><p>Khi học viên gửi yêu cầu, bài sẽ xuất hiện tại đây.</p></div>'}</section>`;
-    body.querySelectorAll('[data-grade]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>x.id===b.dataset.grade);if(!r)return;body.innerHTML=`<section class="xy-teacher-card"><button class="linklike" id="grade-back">← Danh sách bài chờ chấm</button><h3>${esc(r.studentName||'Học viên')} · Chấm thủ công</h3><p class="muted">${esc(r.questionPrompt||'')}</p><div class="xy-student-answer">${esc(r.studentAnswer||'')}</div><p><b>Đáp án tham khảo:</b> ${esc(r.referenceAnswer||'—')}</p><p><b>Điểm AI:</b> ${r.aiScore??'—'}/100</p><label>Điểm giáo viên (0–100)</label><input id="manual-score" type="number" min="0" max="100" class="ansbox" value="${r.aiScore??''}"><label style="display:block;margin-top:12px">Nhận xét của giáo viên</label><textarea id="manual-comment" class="ansbox" rows="4" style="width:100%" placeholder="Nhập nhận xét và hướng dẫn sửa lỗi..."></textarea><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" id="manual-send">Gửi kết quả cho học viên</button></div></section>`;$('#grade-back').onclick=()=>tcManualQueue(body);$('#manual-send').onclick=async()=>{const score=Number($('#manual-score').value),comment=$('#manual-comment').value.trim();if(!Number.isFinite(score)||score<0||score>100)return toast('Điểm phải từ 0 đến 100');if(!comment)return toast('Bạn hãy nhập nhận xét cho học viên');try{await clsRef(STATE.code).collection('manualGrading').doc(r.id).update({teacherUid:auth.currentUser.uid,teacherName:(STATE.me&&STATE.me.name)||'',teacherScore:score,teacherComment:comment,status:'graded',gradedAt:Date.now()});if(r.attemptDocId)await clsRef(STATE.code).collection('practiceAttempts').doc(r.attemptDocId).update({teacherScore:score,teacherComment:comment,officialScore:score,gradingStatus:'teacher_graded',gradedAt:Date.now()});await clsRef(STATE.code).collection('studentNotifications').add({uid:r.uid,type:'manual_grading_result',title:'Giáo viên đã chấm bài',message:'Kết quả chấm thủ công của bạn đã được gửi.',requestId:r.id,read:false,createdAt:Date.now()});toast('Đã gửi kết quả chấm cho học viên');tcManualQueue(body);}catch(e){toast('Không gửi được kết quả: '+authErr(e));}};});
+    body.querySelectorAll('[data-grade]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>x.id===b.dataset.grade);if(!r)return;body.innerHTML=`<section class="xy-teacher-card"><button class="linklike" id="grade-back">← Danh sách bài chờ chấm</button><h3>${esc(r.studentName||'Học viên')} · Chấm thủ công</h3><p class="muted">${esc(r.questionPrompt||'')}</p><div class="xy-student-answer">${esc(r.studentAnswer||'')}</div><p><b>Đáp án tham khảo:</b> ${esc(r.referenceAnswer||'—')}</p><p><b>Điểm AI:</b> ${r.aiScore??'—'}/100</p><label>Điểm giáo viên (0–100)</label><input id="manual-score" type="number" min="0" max="100" class="ansbox" value="${r.aiScore??''}"><label style="display:block;margin-top:12px">Nhận xét của giáo viên</label><textarea id="manual-comment" class="ansbox" rows="4" style="width:100%" placeholder="Nhập nhận xét và hướng dẫn sửa lỗi..."></textarea><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-light" id="manual-draft">Lưu bản nháp</button><button class="btn" id="manual-send">Gửi kết quả cho học viên</button></div></section>`;$('#grade-back').onclick=()=>tcManualQueue(body);$('#manual-score').value=r.draftScore??r.aiScore??'';$('#manual-comment').value=r.draftComment||'';$('#manual-draft').onclick=async()=>{const raw=$('#manual-score').value,score=raw===''?null:Number(raw),comment=$('#manual-comment').value.trim();if(score!==null&&(!Number.isFinite(score)||score<0||score>100))return toast('Điểm phải từ 0 đến 100');try{await clsRef(STATE.code).collection('manualGrading').doc(r.id).update({status:'in_review',draftScore:score,draftComment:comment,draftSavedAt:Date.now(),teacherUid:auth.currentUser.uid});toast('Đã lưu bản nháp chấm');tcManualQueue(body);}catch(e){toast('Không lưu được bản nháp: '+authErr(e));}};$('#manual-send').onclick=async()=>{const score=Number($('#manual-score').value),comment=$('#manual-comment').value.trim();if(!Number.isFinite(score)||score<0||score>100)return toast('Điểm phải từ 0 đến 100');if(!comment)return toast('Bạn hãy nhập nhận xét cho học viên');try{await clsRef(STATE.code).collection('manualGrading').doc(r.id).update({teacherUid:auth.currentUser.uid,teacherName:(STATE.me&&STATE.me.name)||'',teacherScore:score,teacherComment:comment,status:'graded',gradedAt:Date.now()});if(r.attemptDocId){const attemptRef=clsRef(STATE.code).collection('practiceAttempts').doc(r.attemptDocId),attemptSnap=await attemptRef.get();if(attemptSnap.exists){const attempt=attemptSnap.data(),answers=(attempt.answers||[]).map(q=>q.questionId===r.questionId?{...q,teacherScore:score,teacherComment:comment}:q),officialScore=answers.length?Math.round(answers.reduce((n,q)=>n+(q.teacherScore??q.score??0),0)/answers.length):score;await attemptRef.update({answers,teacherScore:score,teacherComment:comment,officialScore,gradingStatus:answers.some(q=>q.aiGraded&&q.teacherScore==null)?'partially_teacher_graded':'teacher_graded',gradedAt:Date.now()});}}await clsRef(STATE.code).collection('studentNotifications').add({uid:r.uid,type:'manual_grading_result',title:'Giáo viên đã chấm bài',message:'Kết quả chấm thủ công của bạn đã được gửi.',requestId:r.id,teacherScore:score,teacherComment:comment,read:false,createdAt:Date.now()});toast('Đã gửi kết quả chấm cho học viên');tcManualQueue(body);}catch(e){toast('Không gửi được kết quả: '+authErr(e));}};});
   }catch(e){body.innerHTML=`<div class="soft">Không tải được danh sách: ${esc(authErr(e))}</div>`;}
 }
 
@@ -1889,7 +1919,7 @@ async function tcPracticeAssignments(body){
     const students=stuSnap.docs.map(d=>({id:d.id,...d.data()}));
     const assignments=asSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
     body.innerHTML=`<div class="xy-teacher-panel"><section class="xy-teacher-card"><span class="xy-eyebrow">CREATE ASSIGNMENT</span><h3>Giao bài luyện tập bắt buộc</h3><p class="muted">Bài được giao sẽ xuất hiện riêng trong giao diện học viên và được tính vào tiến độ bắt buộc.</p><label>Chọn bộ luyện tập</label><select id="assign-set" class="ansbox" style="width:100%">${sets.map(x=>`<option value="${esc(x.id)}">${esc(practiceTypeMeta(x.type)[0])} · Bộ ${x.number} (${x.total} câu)</option>`).join('')}</select><label style="display:block;margin-top:12px">Giao cho</label><select id="assign-target" class="ansbox" style="width:100%"><option value="all">Toàn bộ lớp</option>${students.map(s=>`<option value="${esc(s.id)}">${esc(s.name||s.displayName||s.id)}</option>`).join('')}</select><label style="display:block;margin-top:12px">Tên nhiệm vụ</label><input id="assign-title" class="ansbox" style="width:100%" placeholder="Ví dụ: Ôn tập Bài 5 - Dịch Việt sang Trung"><label style="display:block;margin-top:12px">Hạn hoàn thành (không bắt buộc)</label><input id="assign-due" type="date" class="ansbox"><button class="btn" id="assign-create" style="margin-top:14px" ${sets.length?'':'disabled'}>＋ Giao bài</button>${sets.length?'':'<p class="muted">Chưa có bộ luyện tập nào trong ngân hàng câu hỏi đã phát hành.</p>'}</section><section class="xy-teacher-card"><div class="spread"><h3>Danh sách nhiệm vụ đã giao</h3><span class="pill">${assignments.length}</span></div>${assignments.length?assignments.map(a=>`<div class="xy-assignment-row"><div><b>${esc(a.title||a.typeLabel||'Bài luyện tập')}</b><small>${a.targetUid==='all'?'Toàn bộ lớp':esc(students.find(s=>s.id===a.targetUid)?.name||'Học viên')} · ${a.createdAt?new Date(a.createdAt).toLocaleDateString('vi-VN'):''}</small></div><span class="pill">${a.status||'Đang giao'}</span></div>`).join(''):'<p class="muted">Chưa giao bài luyện tập nào.</p>'}</section></div>`;
-    $('#assign-create').onclick=async()=>{const set=sets.find(x=>x.id===$('#assign-set').value);if(!set)return toast('Chưa có bộ luyện tập hợp lệ');const target=$('#assign-target').value;const due=$('#assign-due').value;const doc={setId:set.id,questionIds:set.items.map(q=>q.id),setNumber:set.number,type:set.type,typeLabel:practiceTypeMeta(set.type)[0],targetUid:target,title:$('#assign-title').value.trim()||`${practiceTypeMeta(set.type)[0]} · Bộ ${set.number}`,teacherUid:auth.currentUser.uid,teacherName:(STATE.me&&STATE.me.name)||'',createdAt:Date.now(),dueAt:due?new Date(due+'T23:59:59').getTime():null,status:'active'};try{await clsRef(STATE.code).collection('practiceAssignments').add(doc);toast('Đã giao bài luyện tập');tcPracticeAssignments(body);}catch(e){console.error(e);toast('Không giao được bài: '+authErr(e));}};
+    $('#assign-create').onclick=async()=>{const set=sets.find(x=>x.id===$('#assign-set').value);if(!set)return toast('Chưa có bộ luyện tập hợp lệ');const target=$('#assign-target').value;const due=$('#assign-due').value;const doc={setId:set.id,questionIds:set.items.map(q=>q.id),lessonIds:[...new Set(set.items.flatMap(q=>q.lessonIds||[]))],setNumber:set.number,type:set.type,typeLabel:practiceTypeMeta(set.type)[0],targetUid:target,title:$('#assign-title').value.trim()||`${practiceTypeMeta(set.type)[0]} · Bộ ${set.number}`,teacherUid:auth.currentUser.uid,teacherName:(STATE.me&&STATE.me.name)||'',createdAt:Date.now(),dueAt:due?new Date(due+'T23:59:59').getTime():null,status:'active'};try{await clsRef(STATE.code).collection('practiceAssignments').add(doc);toast('Đã giao bài luyện tập');tcPracticeAssignments(body);}catch(e){console.error(e);toast('Không giao được bài: '+authErr(e));}};
   }catch(e){body.innerHTML=`<div class="soft">Không tải được dữ liệu: ${esc(authErr(e))}</div>`;}
 }
 async function tcPracticeReports(body){
@@ -2755,39 +2785,71 @@ async function teacherDash(){
   draw();
   await renderBanned();
 }
-function studentDetail(r){
-  const panel=$('#panel'); const WM=wordMap();
-  const weakWords=r.cards.filter(c=>(c.wrong||0)>(c.correct||0)).map(c=>({c,w:WM[c.wid]})).filter(x=>x.w)
-    .sort((x,y)=>((y.c.wrong||0)-(y.c.correct||0))-((x.c.wrong||0)-(x.c.correct||0)));
-  const sess=r.sess.slice().sort((a,b)=>(b.startedAt||0)-(a.startedAt||0));
-  const bk=bucketsFromCards(r.cardMap);
-  let html=`<div class="row" style="margin-bottom:10px"><button class="linklike" id="back">← Danh sách lớp</button></div>
+async function studentDetail(r){
+  const panel=$('#panel');if(!panel)return;
+  panel.innerHTML='<div class="soft" style="padding:24px;text-align:center">Đang tổng hợp hồ sơ học tập…</div>';
+  const WM=wordMap();
+  const weakWords=(r.cards||[]).filter(c=>(c.wrong||0)>(c.correct||0)).map(c=>({c,w:WM[c.wid]})).filter(x=>x.w).sort((a,b)=>(b.c.wrong||0)-(b.c.correct||0)-(a.c.wrong||0)+(a.c.correct||0));
+  const [activitySnap,attemptSnap,assignSnap,gradeSnap,sbtSnap]=await Promise.all([
+    learningActivityCol(STATE.code,r.uid).get().catch(()=>({docs:[]})),
+    clsRef(STATE.code).collection('practiceAttempts').where('uid','==',r.uid).get().catch(()=>({docs:[]})),
+    clsRef(STATE.code).collection('practiceAssignments').get().catch(()=>({docs:[]})),
+    clsRef(STATE.code).collection('manualGrading').where('uid','==',r.uid).get().catch(()=>({docs:[]})),
+    clsRef(STATE.code).collection('students').doc(r.uid).collection('sbt').get().catch(()=>({docs:[]}))
+  ]);
+  const activity=activitySnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.occurredAt||b.startedAt||0)-(a.occurredAt||a.startedAt||0));
+  const attempts=attemptSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.completedAt||b.startedAt||0)-(a.completedAt||a.startedAt||0));
+  const assignments=assignSnap.docs.map(d=>({id:d.id,...d.data()})).filter(a=>a.targetUid==='all'||a.targetUid===r.uid);
+  const grades=gradeSnap.docs.map(d=>({id:d.id,...d.data()}));
+  const sbt=sbtSnap.docs.map(d=>({id:d.id,...d.data()}));
+  const course=String(STATE.courseId||'HSK3').toUpperCase();
+  const lessonCount=course.includes('HSK3')?18:15;
+  const lessonPrefix=course.includes('HSK3')?'HSK3':course.includes('HSK2')?'HSK2':'HSK1';
+  const curriculum=Array.from({length:lessonCount},(_,i)=>({id:`${lessonPrefix}-L${i+1}`,name:`Bài ${i+1}`}));
+  const lessonTokenMatch=(id,i)=>{const str=String(id||'');return str===`L${i+1}`||str===`${lessonPrefix}-L${i+1}`||str.endsWith(`-L${i+1}`);};
+  const lessonRows=curriculum.map((l,i)=>{
+    const ev=activity.filter(a=>lessonTokenMatch(a.lessonId,i)||(a.lessonIds||[]).some(x=>lessonTokenMatch(x,i)));
+    const at=attempts.filter(a=>(a.lessonIds||[]).some(x=>lessonTokenMatch(x,i))||lessonTokenMatch(a.lessonId,i));
+    const sb=sbt.filter(a=>Number(a.unit)===i+1);
+    const assigned=assignments.filter(a=>(a.lessonIds||[]).some(x=>lessonTokenMatch(x,i)));
+    const complete=at.some(a=>a.completedAt)||ev.some(a=>a.status==='completed')||sb.length>0;
+    const progress=ev.some(a=>a.status==='in_progress'||a.status==='paused')||at.some(a=>!a.completedAt);
+    const status=complete?'completed':progress?'in_progress':'not_started';
+    return {...l,events:ev,attempts:at,sbt:sb,assignments:assigned,status};
+  });
+  const done=lessonRows.filter(x=>x.status==='completed').length;
+  const active=lessonRows.filter(x=>x.status==='in_progress').length;
+  const requiredDone=assignments.filter(a=>attempts.some(t=>t.assignmentId===a.id&&t.completedAt)).length;
+  const requiredPending=Math.max(0,assignments.length-requiredDone);
+  const allEvents=[
+    ...activity.map(a=>({...a,kind:'activity',occurredAt:a.occurredAt||a.startedAt||0})),
+    ...attempts.map(a=>({kind:'attempt',title:`${a.typeLabel||a.type||'Luyện tập'} · Bộ ${a.setNumber||1}`,startedAt:a.startedAt,endedAt:a.completedAt,occurredAt:a.completedAt||a.startedAt,activeSeconds:Math.round((a.activeDurationMs||0)/1000),score:a.officialScore??a.score,status:a.gradingStatus==='pending'?'pending':a.completedAt?'completed':'in_progress',raw:a})),
+    ...sbt.map(a=>({kind:'sbt',title:`Bài tập SBT · Bài ${a.unit||'—'}`,startedAt:a.startedAt||a.createdAt,endedAt:a.submittedAt||a.endedAt,occurredAt:a.submittedAt||a.createdAt||0,activeSeconds:a.duration||a.dur||0,score:a.score100,status:'completed',raw:a}))
+  ].sort((a,b)=>(b.occurredAt||0)-(a.occurredAt||0));
+  const fmtScore=v=>typeof v==='number'?`${Math.round(v)}/100`:'—';
+  const renderEvent=a=>`<article class="soft xy-history-event" style="padding:11px 13px;margin:8px 0"><div class="spread" style="gap:12px;align-items:flex-start"><div style="min-width:0"><b>${esc(a.title||a.activityType||'Hoạt động học tập')}</b><div class="muted" style="font-size:.82rem;margin-top:4px">Bắt đầu: ${localDateTime(a.startedAt||a.occurredAt)}${a.endedAt?` · Kết thúc: ${localDateTime(a.endedAt)}`:''}</div><div class="muted" style="font-size:.82rem;margin-top:3px">${a.activeSeconds?`Thời gian hoạt động: ${fmtDur(a.activeSeconds)} · `:''}${a.reviewed!=null?`${a.reviewed} mục · Đúng ${a.correct||0} · Sai ${a.wrong||0}`:''}</div></div><div style="text-align:right;white-space:nowrap"><b>${fmtScore(a.score)}</b><div class="pill">${learningStatusLabel(a.status)}</div></div></div></article>`;
+  const attemptCards=attempts.map((a,idx)=>{
+    const linkedGrades=grades.filter(g=>g.attemptDocId===a.id);
+    const questions=(a.answers||[]).map((q,i)=>{const g=linkedGrades.find(x=>x.questionId===q.questionId);return `<details class="soft" style="padding:10px;margin:7px 0"><summary style="cursor:pointer"><b>Câu ${i+1}</b> · ${fmtScore(g?.teacherScore??q.teacherScore??q.officialScore??q.aiScore??q.score)}</summary><p><b>Đề bài:</b> ${esc(q.prompt||'—')}</p><p><b>Câu trả lời:</b> ${esc(q.answer||'—')}</p><p><b>Đáp án tham khảo:</b> ${esc(q.referenceAnswer||'—')}</p>${q.aiGraded?`<p><b>Điểm AI:</b> ${fmtScore(q.aiScore)} · ${esc(q.feedback||'')}</p>`:''}${g?`<p><b>Điểm giáo viên:</b> ${fmtScore(g.teacherScore)} · ${esc(g.teacherComment||'')}</p>`:''}</details>`;}).join('');
+    return `<details class="soft xy-attempt-detail" style="padding:12px;margin:9px 0"><summary style="cursor:pointer"><b>${esc(a.typeLabel||a.type||'Luyện tập')} · Bộ ${a.setNumber||1}</b><span class="pill" style="float:right">${a.officialScore!=null?'Điểm GV '+a.officialScore:a.score??'—'}/100</span><div class="muted" style="font-size:.82rem;margin-top:5px">${localDateTime(a.startedAt)} → ${localDateTime(a.completedAt)} · ${fmtDur(Math.round((a.activeDurationMs||0)/1000))} · ${a.answers?.length||0} câu · ${a.required?'Bắt buộc':'Tự luyện'}</div></summary><div style="margin-top:10px"><div class="grid cols3"><div>Điểm AI: <b>${fmtScore(a.score)}</b></div><div>Điểm giáo viên: <b>${fmtScore(a.officialScore??a.teacherScore)}</b></div><div>Trạng thái: <b>${learningStatusLabel(a.gradingStatus||'completed')}</b></div></div>${a.teacherComment?`<p><b>Nhận xét GV:</b> ${esc(a.teacherComment)}</p>`:''}${linkedGrades.map(g=>`<p><b>Phản hồi giáo viên:</b> ${esc(g.teacherComment||'')} · ${fmtScore(g.teacherScore)}</p>`).join('')}${questions||'<p class="muted">Lượt làm cũ chưa lưu chi tiết từng câu trả lời.</p>'}</div></details>`;
+  }).join('');
+  panel.innerHTML=`<div class="row" style="margin-bottom:10px"><button class="linklike" id="back">← Danh sách lớp</button><button class="btn sm" id="export-learning">Xuất hồ sơ CSV</button></div>
     <h3 style="margin:0">${esc(r.name)} ${r.email?`<small class="muted" style="font-weight:600">· ${esc(r.email)}</small>`:''}</h3>
-    <div class="grid cols3" style="margin-top:12px">
-      <div class="stat"><b>${r.acc}%</b><span>ĐÚNG TB</span></div>
-      <div class="stat"><b>${r.mastered}</b><span>TỪ NẮM VỮNG</span></div>
-      <div class="stat"><b>${r.weak}</b><span>TỪ CẦN CỦNG CỐ</span></div>
-      <div class="stat"><b>${r.streak}</b><span>CHUỖI NGÀY 🔥</span></div>
-      <div class="stat"><b>${r.sessions}</b><span>BUỔI HỌC</span></div>
-      <div class="stat"><b>${fmtDur(r.time)}</b><span>THỜI GIAN</span></div>
-    </div>
-    <div class="soft" style="padding:12px;margin-top:14px"><b>🫧 Tình trạng ${bk.total} từ</b>${statusBar(bk)}</div>
-    <div style="margin-top:14px"><b>⚠️ Từ cần củng cố (${weakWords.length})</b>`;
-  if(weakWords.length){
-    html+=`<div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Từ</th><th>Pinyin</th><th>Nghĩa</th><th>Đúng</th><th>Sai</th></tr></thead><tbody>`;
-    weakWords.forEach(({c,w})=>html+=`<tr><td style="font-size:1.15rem">${esc(w.hanzi)}</td><td class="muted">${esc(w.pinyin)}</td><td>${esc(w.vi)}</td><td>${c.correct||0}</td><td class="weak">${c.wrong||0}</td></tr>`);
-    html+='</tbody></table></div>';
-  } else html+='<p class="muted">Chưa có từ nào sai nhiều hơn đúng. 👍</p>';
-  html+=`</div><div style="margin-top:14px"><b>🗓️ Lịch sử buổi học (${sess.length})</b>`;
-  if(sess.length){
-    html+=`<div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Ngày</th><th>Số từ ôn</th><th>Đúng</th><th>Tỷ lệ</th><th>Thời lượng</th></tr></thead><tbody>`;
-    sess.slice(0,30).forEach(x=>{const rev=x.reviewed||0,cr=x.correct||0;const dt=x.startedAt?new Date(x.startedAt):null;html+=`<tr><td class="muted">${dt?dt.toISOString().slice(0,10)+' '+dt.toTimeString().slice(0,5):'—'}</td><td>${rev}</td><td>${cr}</td><td>${rev?Math.round(cr/rev*100):0}%</td><td>${fmtDur(x.dur||0)}</td></tr>`;});
-    html+='</tbody></table></div>';
-  } else html+='<p class="muted">Chưa có buổi học nào.</p>';
-  html+='</div>';
-  panel.innerHTML=html;
+    <div class="grid cols3" style="margin-top:12px"><div class="stat"><b>${r.acc}%</b><span>ĐÚNG TB TỪ VỰNG</span></div><div class="stat"><b>${r.mastered}</b><span>TỪ NẮM VỮNG</span></div><div class="stat"><b>${r.weak}</b><span>TỪ CẦN CỦNG CỐ</span></div><div class="stat"><b>${attempts.length}</b><span>LƯỢT LUYỆN TẬP</span></div><div class="stat"><b>${requiredDone}/${assignments.length}</b><span>BÀI BẮT BUỘC HOÀN THÀNH</span></div><div class="stat"><b>${fmtDur((r.time||0)+Math.round(attempts.reduce((n,a)=>n+(a.activeDurationMs||0),0)/1000))}</b><span>THỜI GIAN HOẠT ĐỘNG ĐÃ GHI</span></div></div>
+    <section class="soft" style="padding:14px;margin-top:14px"><div class="spread"><b>📚 Tiến độ toàn khóa · ${lessonCount} bài</b><b>${done}/${lessonCount} hoàn thành</b></div><div class="pbar" style="margin-top:8px"><span style="width:${Math.round(done/lessonCount*100)}%"></span></div><div class="grid cols3" style="margin-top:10px"><div>Hoàn thành: <b>${done}</b></div><div>Đang học: <b>${active}</b></div><div>Chưa bắt đầu: <b>${lessonCount-done-active}</b></div></div><p class="muted" style="margin:8px 0 0">Bài bắt buộc: ${requiredDone} đã hoàn thành · ${requiredPending} chưa hoàn thành. Bài tự luyện không tính vào tỷ lệ bắt buộc.</p></section>
+    <section style="margin-top:16px"><b>🗂️ Chi tiết từng bài học</b><div class="grid cols2" style="margin-top:8px">${lessonRows.map(l=>`<details class="soft" style="padding:10px 12px"><summary style="cursor:pointer;font-weight:700">${esc(l.name)} <span class="pill" style="float:right">${learningStatusLabel(l.status)}</span></summary><div class="muted" style="font-size:.82rem;margin-top:8px">${l.events.length} hoạt động · ${l.attempts.length} lượt luyện tập · ${l.sbt.length} lượt SBT · ${l.assignments.length} bài được giao</div>${l.assignments.map(a=>{const done=attempts.some(t=>t.assignmentId===a.id&&t.completedAt);const pending=grades.some(g=>g.assignmentId===a.id&&g.status==='pending');return `<div class="xy-assignment-row"><div><b>${esc(a.title||a.typeLabel||'Bài tập được giao')}</b><small>${a.dueAt?`Hạn ${localDateTime(a.dueAt)}`:'Không có hạn nộp'}</small></div><span class="pill">${done?(pending?'Chờ chấm':'Đã nộp'):'Chưa hoàn thành'}</span></div>`;}).join('')}${[...l.events.map(e=>({...e,title:e.title||e.activityType})),...l.attempts.map(a=>({title:`${a.typeLabel||a.type} · Bộ ${a.setNumber}`,startedAt:a.startedAt,endedAt:a.completedAt,score:a.officialScore??a.score,status:a.completedAt?'completed':'in_progress'}))].sort((a,b)=>(b.startedAt||0)-(a.startedAt||0)).map(renderEvent).join('')||'<p class="muted">Chưa có hoạt động được ghi nhận.</p>'}</details>`).join('')}</div></section>
+    <section style="margin-top:16px"><div class="spread" style="flex-wrap:wrap"><b>🕘 Nhật ký hoạt động</b><div class="row"><select id="learning-filter" class="ansbox" style="width:auto"><option value="today">Hôm nay</option><option value="7">7 ngày gần nhất</option><option value="30">30 ngày gần nhất</option><option value="all" selected>Toàn khóa</option><option value="custom">Khoảng ngày tùy chọn</option></select></div></div><div id="learning-custom" class="row" style="margin-top:8px" hidden><input id="learning-from" type="date" class="ansbox"><input id="learning-to" type="date" class="ansbox"><button class="btn sm" id="learning-apply">Lọc</button></div><div id="learning-timeline" style="margin-top:8px"></div></section>
+    <section style="margin-top:16px"><b>📝 Lịch sử từng lượt làm (${attempts.length})</b>${attemptCards||'<p class="muted">Chưa có lượt luyện tập được lưu.</p>'}</section>
+    <section style="margin-top:16px"><b>🧑‍🏫 Trạng thái chấm của giáo viên (${grades.length})</b>${grades.length?grades.map(g=>`<div class="soft" style="padding:10px;margin:7px 0"><b>${esc(g.typeLabel||g.type||'Bài làm')}</b> · ${learningStatusLabel(g.status)}<p>${esc(g.questionPrompt||'')}</p><p>Điểm AI: ${fmtScore(g.aiScore)} · Điểm GV: ${fmtScore(g.teacherScore)}</p><p>${esc(g.teacherComment||g.aiFeedback||'')}</p></div>`).join(''):'<p class="muted">Chưa có yêu cầu chấm thủ công.</p>'}</section>
+    <section style="margin-top:16px"><b>⚠️ Từ cần củng cố (${weakWords.length})</b>${weakWords.length?`<div class="tbl-wrap" style="margin-top:8px"><table><thead><tr><th>Từ</th><th>Pinyin</th><th>Nghĩa</th><th>Đúng</th><th>Sai</th></tr></thead><tbody>${weakWords.map(({c,w})=>`<tr><td>${esc(w.hanzi)}</td><td>${esc(w.pinyin)}</td><td>${esc(w.vi)}</td><td>${c.correct||0}</td><td>${c.wrong||0}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Chưa có từ nào sai nhiều hơn đúng.</p>'}</section>
+    <p class="muted" style="font-size:.8rem;margin-top:16px">Lưu ý: dữ liệu cũ chỉ hiển thị những gì hệ thống từng lưu. Nhật ký chi tiết chỉ bắt đầu từ khi phiên bản này được triển khai; không thể khôi phục thời điểm hoặc thời lượng cũ chưa được ghi nhận.</p>`;
+  const timeline=$('#learning-timeline');
+  const filter=()=>{const f=$('#learning-filter').value;let from=0,to=Date.now();if(f==='today')from=new Date().setHours(0,0,0,0);else if(f==='7'||f==='30')from=Date.now()-Number(f)*86400000;else if(f==='custom'){const a=$('#learning-from').value,b=$('#learning-to').value;if(a)from=new Date(a+'T00:00:00').getTime();if(b)to=new Date(b+'T23:59:59').getTime();}timeline.innerHTML=allEvents.filter(a=>(a.occurredAt||a.startedAt||0)>=from&&(a.occurredAt||a.startedAt||0)<=to).map(renderEvent).join('')||'<p class="muted">Không có hoạt động trong khoảng thời gian này.</p>';};
+  $('#learning-filter').onchange=()=>{$('#learning-custom').hidden=$('#learning-filter').value!=='custom';filter();};$('#learning-apply').onclick=filter;filter();
   $('#back').onclick=teacherDash;
+  $('#export-learning').onclick=()=>{const rows=[['Loại','Hoạt động','Bắt đầu','Kết thúc','Giây hoạt động','Điểm','Trạng thái']];allEvents.forEach(a=>rows.push([a.kind||'',a.title||a.activityType||'',localDateTime(a.startedAt||a.occurredAt),localDateTime(a.endedAt),a.activeSeconds||0,a.score??'',learningStatusLabel(a.status)]));const csv='\ufeff'+rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`ho-so-hoc-tap_${r.uid}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
 }
+
 async function removeAndBan(code, uid, email, name){
   const batch=db.batch();
   (await cardsCol(code,uid).get()).docs.forEach(d=>batch.delete(d.ref));
