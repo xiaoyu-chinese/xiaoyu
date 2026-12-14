@@ -1021,3 +1021,26 @@ body.xy-study-mode #app .practice-card:not(:has(.xy-flash-layout)) .practice-fee
 #app .xy-bank-detail-head h3{margin:3px 0;color:#304f6a;font-family:'Baloo 2',sans-serif}
 #app .xy-bank-detail-head p{margin:0;color:#71869a;font-size:.84rem}
 #app .xy-bank-section .xy-empty-state{margin-top:12px}
+
+
+/* FIX RIENG: noi dung mat sau the lat luon bat dau tu tren, khong bi can khi dai */
+#app .xy-flash-side{
+  min-height:0;
+  align-items:stretch;
+}
+#app .xy-flash-back{
+  min-height:0;
+  height:100%;
+  box-sizing:border-box;
+  justify-content:flex-start !important;
+  align-items:flex-start;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  padding:8px 12px 18px;
+  scroll-padding-top:8px;
+}
+#app .xy-flash-back > *{
+  flex:0 0 auto;
+  max-width:100%;
+}

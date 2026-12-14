@@ -1051,7 +1051,9 @@ async function pagePractice(){
   // Cho phép chọn toàn bộ bài đã có trong giáo trình, không khóa theo bài đang mở.
   const selectableLessons=lessons;
   const options=selectableLessons.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join('');
-  const scopes=[{k:'lesson',t:'Bài hiện tại'},{k:'recent',t:'3 bài gần nhất'},{k:'range',t:'Chọn khoảng bài'},{k:'weak',t:'Nội dung thường sai'},{k:'all',t:'Tất cả bài đã học'}];
+  const scopes=[{k:'lesson',t:'Bài hiện tại'},{k:'range',t:'Chọn khoảng bài'},{k:'weak',t:'Nội dung thường sai'},{k:'all',t:'Tất cả bài đã học'}];
+  // Chuẩn hóa lựa chọn cũ nếu học viên từng chọn mục '3 bài gần nhất' đã bỏ.
+  if(PRAC.scope==='recent')PRAC.scope='lesson';
   const groups=[
     {t:'A · Nhận diện từ',games:[{g:'mean',ic:'🎯',t:'Chọn nghĩa',d:'Ôn nghĩa từ vựng trong bài học'},{g:'flash',ic:'📇',t:'Thẻ lật',d:'Ôn chữ Hán, pinyin và nghĩa'}]},
     {t:'B · Luyện nghe',games:[{g:'listen',ic:'🎧',t:'Nghe → gõ chữ',d:'Ôn nghe và nhận diện chữ Hán'}]},
@@ -1158,7 +1160,6 @@ async function submitManualGradeRequest(set,assignment,q,result){
 
 function practiceScopeDescription(scope,lid,from,to){
   if(scope==='lesson')return 'Đang chọn: bài hiện tại.';
-  if(scope==='recent')return 'Đang chọn: tối đa 3 bài gần nhất đã học.';
   if(scope==='range')return `Đang chọn: ${from||'—'} đến ${to||'—'}.`;
   if(scope==='weak')return 'Đang chọn: các từ đã có lịch sử trả lời sai.';
   return 'Đang chọn: toàn bộ bài đã học.';
@@ -1169,7 +1170,6 @@ function practiceQueueScope(){
   if(PRAC.scope==='lesson')return {scope:'lesson',lid:PRAC.lid};
   if(PRAC.scope==='weak')return {scope:'weak',lid:null};
   if(PRAC.scope==='all')return {scope:'range',from:learned[0]?.id,to:learned[learned.length-1]?.id};
-  if(PRAC.scope==='recent')return {scope:'range',from:learned[Math.max(0,learned.length-3)].id,to:learned[learned.length-1].id};
   if(PRAC.scope==='range')return {scope:'range',from:PRAC.from,to:PRAC.to};
   return null;
 }
