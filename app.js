@@ -1059,11 +1059,11 @@ async function pagePractice(){
   const lessonReviewTypes=new Set(['mean','flash','listen','hanzi','pinyin']);
   const assignmentSets=groupPublishedPracticeSets(publishedBank.concat(buildVocabPracticeQuestions()));
   const sets=groupPublishedPracticeSets(publishedBank.filter(q=>!lessonReviewTypes.has(normalizePracticeType(q.type))));
-  const bankTypes=[...new Set(sets.map(x=>x.type))];
+  // Danh mục D được khai báo cố định để giao diện luôn đầy đủ, không phụ thuộc Question Bank đã có dữ liệu hay chưa.
+  const bankTypes=['dictation','translate-zhvi','translate-vizh','cloze','sentence-order','compose','read-aloud','recognize'];
   const bankTypeCards=bankTypes.map(type=>{
     const m=practiceTypeMeta(type),typeSets=sets.filter(x=>x.type===type);
     const total=typeSets.reduce((n,x)=>n+x.total,0);
-    const done=practiceData.attempts.filter(a=>a.type===type).length;
     return `<button class="xy-type-card xy-bank-type-card" data-bank-type="${esc(type)}" style="--type-bg:${m[3]};--type-accent:${m[4]}"><span class="xy-type-emoji">${m[2]}</span><b>${esc(m[0])}</b><small>${esc(m[1])}</small><span class="xy-bank-type-count">${typeSets.length} bộ · ${total} câu</span><span class="xy-type-action">Xem các bộ <span>→</span></span></button>`;
   }).join('');
   const selectedType=PRAC.bankType;
@@ -1083,8 +1083,8 @@ async function pagePractice(){
   const bankContent=selectedType?`
     <div class="xy-bank-detail-head"><button class="linklike" id="bank-type-back">← Tất cả dạng luyện tập</button><div><span class="xy-eyebrow">LUYỆN TẬP MỞ RỘNG</span><h3>${esc(selectedMeta[0])}</h3><p>${selectedSets.length} bộ · ${selectedSets.reduce((n,x)=>n+x.total,0)} câu hỏi đã phát hành</p></div></div>
     ${selectedSets.length?`<div class="xy-set-grid">${setCards}</div>`:'<div class="xy-empty-state"><b>Chưa có bộ câu hỏi</b><p>Giáo viên cần phát hành câu hỏi cho dạng bài này.</p></div>'}`:`
-    <div class="xy-section-heading"><div><span class="xy-eyebrow">D · LUYỆN TẬP MỞ RỘNG</span><h3>📚 Chọn dạng bài mở rộng</h3><p>Các câu hỏi giáo viên phát hành được tự động phân loại theo dạng. Chọn một dạng để xem các bộ 20 câu.</p></div><span class="pill">${publishedBank.filter(q=>!lessonReviewTypes.has(normalizePracticeType(q.type))).length} câu</span></div>
-    ${bankTypes.length?`<div class="xy-practice-type-grid">${bankTypeCards}</div>`:'<div class="xy-empty-state"><b>Chưa có câu hỏi mở rộng được phát hành</b><p>Khi giáo viên phát hành câu hỏi trong Question Bank, các dạng bài tương ứng sẽ tự xuất hiện ở đây.</p></div>'}`;
+    <div class="xy-section-heading"><div><span class="xy-eyebrow">D · LUYỆN TẬP MỞ RỘNG</span><h3>📚 Chọn dạng bài mở rộng</h3><p>Chọn dạng bài để xem các bộ 20 câu. Những dạng chưa có dữ liệu vẫn được giữ sẵn và sẽ cập nhật khi giáo viên phát hành câu hỏi.</p></div><span class="pill">${publishedBank.filter(q=>!lessonReviewTypes.has(normalizePracticeType(q.type))).length} câu</span></div>
+    <div class="xy-practice-type-grid">${bankTypeCards}</div>`;
   shell(`<div class="xy-practice-page">
     <section class="xy-practice-hero"><div><span class="xy-eyebrow">XIAOYU CHINESE · PRACTICE STUDIO</span><h2>Xin chào, ${esc(displayName)}! 👋</h2><p>Hôm nay mình cùng luyện thêm một chút nhé. Mỗi lần thực hành là một bước tiến bộ.</p><div class="xy-practice-hero-stats"><span><b>${sets.length}</b> bộ mở rộng</span><span><b>${practiceData.attempts.length}</b> lượt đã làm</span><span><b>${practiceData.assignments.length}</b> bài được giao</span></div></div></section>
     ${practiceData.notifications.length?`<section class="xy-practice-section xy-notification-panel"><div class="xy-section-heading"><h3>🔔 Thông báo của bạn</h3></div>${practiceData.notifications.slice(0,5).map(n=>{const g=practiceData.manualGrades.find(x=>x.id===n.requestId);return `<div class="xy-assignment-row"><div><b>${esc(n.title||'Thông báo')}</b><small>${esc(n.message||'')} · ${n.createdAt?new Date(n.createdAt).toLocaleString('vi-VN'):''}</small>${g&&g.status==='graded'?`<small><b>Điểm giáo viên: ${g.teacherScore}/100</b> · ${esc(g.teacherComment||'')}</small>`:''}</div>${n.type==='manual_grading_result'?'<span class="pill g">Đã có kết quả</span>':''}</div>`;}).join('')}</section>`:''}
