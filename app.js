@@ -2275,7 +2275,12 @@ async function tcTests(body){
       'dich trung viet':'translate_zh_vi',
       'dich viet trung':'translate_vi_zh',
       'sap xep cau':'sentence_order',
-      'the lat':'flash'
+      'the lat':'flash',
+      'nhan dien nghia':'recognize',
+      'nghe dich':'listen',
+      'nghe go chu':'listen',
+      'viet cau':'compose_sentence',
+      'dat cau':'compose_sentence'
     };
     const bulkTypeLabel={
       recognize:'Nhận diện từ',mean:'Chọn nghĩa',cloze:'Điền từ',
@@ -2306,11 +2311,17 @@ async function tcTests(body){
       const rel=(file.webkitRelativePath||file.name).replace(/\\/g,'/');
       const parts=rel.split('/').filter(Boolean);
       // root / exercise type / HSK level / Bai_XX.xlsx
-      const typeFolder=parts.length>=3?parts[parts.length-3]:'';
-      const type=bulkTypeMap[normBulk(typeFolder)];
-      if(!type)throw new Error('Không nhận diện dạng bài từ thư mục "'+typeFolder+'".');
+      // Resolve exercise type from any directory segment first, then fall back
+      // to the workbook's own "Dạng bài" column. This supports both
+      // root/type/level/file and type/level/file relative paths.
       const rows=matrix.slice(1).filter(r=>String(r[ix.prompt]??'').trim());
       if(!rows.length)throw new Error('Không có dòng câu hỏi ở dưới hàng tiêu đề.');
+      const typeFolder=parts.length>=3?parts[parts.length-3]:'';
+      const folderType=parts.map(part=>bulkTypeMap[normBulk(part)]).find(Boolean)||bulkTypeMap[normBulk(typeFolder)]||'';
+      const sheetTypeRaw=String(rows[0][ix.type]??'').trim();
+      const sheetType=bulkTypeMap[normBulk(sheetTypeRaw)]||'';
+      const type=folderType||sheetType;
+      if(!type)throw new Error('Không nhận diện được dạng bài. Thư mục: "'+typeFolder+'"; cột Dạng bài: "'+sheetTypeRaw+'".');
       const items=rows.map((r,i)=>{
         const levelRaw=String(r[ix.level]??'').trim();
         const lessonRaw=String(r[ix.lesson]??'').trim();
