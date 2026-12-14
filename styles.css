@@ -888,22 +888,43 @@ body.xy-study-mode #app .xy-rate small{font-size:.7rem}
   body.xy-study-mode #app .xy-rate{min-height:44px}
 }
 
-
-/* Practice UX: answer feedback stays visible; no nested scroll area */
-body.xy-study-mode .xmain{overflow:hidden!important}
-#app .practice-card{height:calc(100dvh - 158px);max-height:calc(100dvh - 158px);min-height:0;overflow:hidden;display:flex;flex-direction:column}
-#app .practice-feedback{min-height:0!important;max-height:none!important;overflow:visible!important;flex:0 0 auto;display:block;scrollbar-width:none}
-#app .practice-feedback::-webkit-scrollbar{display:none}
-#app .practice-card .xy-bank-question-content{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:12px;overflow:hidden}
-#app .practice-card .xy-bank-question-content h2{margin:8px 0 4px}
-#app .practice-card .xy-bank-question-content textarea{width:100%;max-height:120px;resize:vertical}
-#app .practice-card .xy-bank-queue-actions{display:flex;justify-content:flex-end;flex:0 0 auto;margin-top:10px}
-#app .practice-card .xy-bank-result{padding:12px 14px;border-radius:14px;background:#f1f8ff;border:1px solid #d5e9f7;line-height:1.45;overflow-wrap:anywhere}
-#app .practice-card .xy-bank-result.ok{background:#edfbf4;border-color:#bdebd1}
-#app .practice-card .xy-bank-result.no{background:#fff2ef;border-color:#f3c4ba}
-#app .practice-card .xy-bank-reference{display:flex;flex-direction:column;gap:3px;margin:6px 0}
-#app .practice-card .xy-bank-reference span{font-size:.78rem;color:#6d8297;font-weight:700}
-#app .practice-card .xy-bank-reference strong{font-size:1.15rem;color:#17466b}
-#app .practice-card .xy-bank-answer-entry{padding:12px;border-radius:14px}
-@media(max-height:760px){#app .practice-card{height:calc(100dvh - 138px);max-height:calc(100dvh - 138px)}#app .practice-card .xy-bank-result{padding:9px 11px}}
-@media(max-width:820px){body.xy-study-mode .xmain{overflow-y:auto!important}#app .practice-card{height:auto;max-height:none;min-height:calc(100dvh - 170px);overflow:visible}#app .practice-feedback{overflow:visible!important}}
+/* ==========================================================
+   GLOBAL STUDY LAYOUT FIX — prevent fixed action dock covering
+   answer explanations/cards in every practice activity.
+   Flashcard's dedicated fixed two-panel layout is preserved.
+   ========================================================== */
+@media (min-width: 761px) {
+  body.xy-study-mode #app .xmain {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior-y: contain !important;
+    padding-bottom: calc(142px + env(safe-area-inset-bottom, 0px)) !important;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 760px) {
+  body.xy-study-mode #app .xmain {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior-y: contain !important;
+    padding-bottom: calc(126px + env(safe-area-inset-bottom, 0px)) !important;
+    scrollbar-width: thin;
+  }
+}
+body.xy-study-mode #app .xmain > .practice-card:not(:has(.xy-flash-layout)) {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding-bottom: 20px !important;
+}
+body.xy-study-mode #app .practice-card:not(:has(.xy-flash-layout)) .practice-feedback {
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+body.xy-study-mode #app .practice-card:not(:has(.xy-flash-layout)) .practice-feedback > * {
+  max-width: 100%;
+  box-sizing: border-box;
+}

@@ -1162,7 +1162,7 @@ function startTemplatePractice(kind, sourceWords){
         checked=true;let ok=false,fb='';
         if(extra==='dictation'){
           const expected=w.ex||w.hanzi;
-          const button=$('#template-check');button.disabled=true;button.textContent='Đang chấm…';
+          const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
           try{
             const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'dictation',source:expected,answer:val,meaning:w.exVi||w.vi||''})});
             const data=await res.json();
@@ -1177,11 +1177,11 @@ function startTemplatePractice(kind, sourceWords){
         else if(extra==='self-translate-zhvi'||extra==='self-translate-vizh'){
           const task=extra==='self-translate-zhvi'?'zhvi':'vizh';
           const source=task==='zhvi'?(w.ex||w.hanzi):(w.exVi||w.vi);
-          const button=$('#template-check');button.disabled=true;button.textContent='Đang chấm…';
+          const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
           try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}`;const sc=Number(data.score)||0;ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         else if(extra==='compose'){
-          const button=$('#template-check');button.disabled=true;button.textContent='Đang chấm…';
+          const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
           try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         if(['pinyin','hanzi'].includes(extra)&&ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else if(['pinyin','hanzi'].includes(extra))streak=0;
