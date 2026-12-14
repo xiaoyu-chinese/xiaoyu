@@ -957,101 +957,17 @@ async function runPublishedBankQuestion(q){
   };
 }
 
-
-// Lazy-load teacher-published practice questions only after a learner chooses a matching practice type.
-let XY_PRACTICE_BANK_CACHE = null;
-let XY_PRACTICE_BANK_PROMISE = null;
-async function getPublishedPracticeBank(force=false){
-  if(force){XY_PRACTICE_BANK_CACHE=null;XY_PRACTICE_BANK_PROMISE=null;}
-  if(XY_PRACTICE_BANK_CACHE) return XY_PRACTICE_BANK_CACHE;
-  if(XY_PRACTICE_BANK_PROMISE) return XY_PRACTICE_BANK_PROMISE;
-  XY_PRACTICE_BANK_PROMISE=(async()=>{
-    if(!STATE.code) return [];
-    const snap=await bankCol(STATE.code).where('status','==','published').get();
-    XY_PRACTICE_BANK_CACHE=snap.docs.map(d=>({id:d.id,...d.data()}));
-    return XY_PRACTICE_BANK_CACHE;
-  })();
-  try{return await XY_PRACTICE_BANK_PROMISE;}catch(e){XY_PRACTICE_BANK_PROMISE=null;throw e;}
-}
-const XY_BANK_TYPES_BY_PRACTICE={
-  mean:['mean','recognize'],flash:['flash'],listen:['listen','dictation'],hanzi:['hanzi'],pinyin:['pinyin'],
-  dictation:['dictation','listen'],'translate-zhvi':['translate_zh_vi'],'translate-vizh':['translate_vi_zh'],
-  cloze:['cloze'],'sentence-order':['sentence_order'],compose:['compose_sentence'],'read-aloud':['read_aloud'],recognize:['recognize','mean']
-};
-function xyQuestionLessonMatches(q,allowed){
-  const ids=(q.lessonIds||[]).map(x=>String(x||'').toUpperCase());
-  if(!allowed.length)return true;
-  return ids.some(id=>allowed.some(l=>{const t=String(l||'').toUpperCase();return id===t||id.endsWith('-'+t)||id.endsWith(t);}));
-}
-function xyAllowedPracticeLessons(){
-  const idx=Math.max(0,LESSONS.findIndex(l=>l.id===PRAC.lid)),learned=LESSONS.slice(0,idx+1);
-  if(PRAC.scope==='lesson')return [PRAC.lid].filter(Boolean);
-  if(PRAC.scope==='recent')return learned.slice(-3).map(l=>l.id);
-  if(PRAC.scope==='range'){
-    const a=LESSONS.findIndex(l=>l.id===PRAC.from),b=LESSONS.findIndex(l=>l.id===PRAC.to);
-    return a<0||b<0?[]:LESSONS.slice(Math.min(a,b),Math.max(a,b)+1).map(l=>l.id);
-  }
-  return learned.map(l=>l.id);
-}
-async function xyLaunchPractice(key,fallback){
-  const types=XY_BANK_TYPES_BY_PRACTICE[key]||[];
-  if(!types.length){fallback();return;}
-  try{
-    const all=await getPublishedPracticeBank(),allowed=xyAllowedPracticeLessons();
-    const items=all.filter(q=>types.includes(q.type)&&xyQuestionLessonMatches(q,allowed));
-    if(items.length){
-      const title=({mean:'Chọn nghĩa',flash:'Thẻ lật',listen:'Nghe → gõ chữ',hanzi:'Gõ chữ Hán',pinyin:'Gõ pinyin',dictation:'Nghe chép chính tả','translate-zhvi':'Dịch Trung → Việt','translate-vizh':'Dịch Việt → Trung',cloze:'Điền từ','sentence-order':'Sắp xếp câu',compose:'Đặt câu','read-aloud':'Luyện đọc',recognize:'Nhận diện nghĩa'})[key]||'Bài luyện tập';
-      startPublishedBankQueue(items,title);
-    }else fallback();
-  }catch(e){console.warn('Không tải được bài luyện do giáo viên phát hành',e);toast('Chưa tải được bài luyện của giáo viên. Bạn có thể thử lại.');fallback();}
-}
-function startPublishedBankQueue(items,title){
-  const queue=items.slice().sort((a,b)=>String((a.lessonIds||[])[0]||'').localeCompare(String((b.lessonIds||[])[0]||''),undefined,{numeric:true}));
-  let index=0,checked=false;
-  const same=(a,b)=>String(a||'').toLocaleLowerCase().replace(/\s+/g,'').replace(/[，。！？、,.!?；：]/g,'')===String(b||'').toLocaleLowerCase().replace(/\s+/g,'').replace(/[，。！？、,.!?；：]/g,'');
-  const renderQuestion=()=>{
-    const q=queue[index],type=q.type||'',prompt=q.prompt||q.targetText||'',answerRef=q.referenceAnswer||q.targetText||'';
-    const isRead=type==='read_aloud',audioText=q.audioText||((type==='dictation'||type==='listen')?answerRef:'');
-    checked=false;setStudyMode(true);
-    shell(`<div class="card practice-card xy-bank-queue-card">
-      <div class="xy-game-head"><span class="pill">${esc(title)} · ${index+1}/${queue.length}</span><button class="linklike" id="xy-bank-exit">Thoát</button></div>
-      <div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(index/queue.length*100)}%"></i></div>
-      <div class="xy-bank-question-content"><h2>${esc(prompt)}</h2>
-      ${audioText?'<button type="button" class="btn btn-light" id="xy-bank-replay">🔊 Nghe lại</button>':''}
-      ${isRead?`<div class="soft xy-bank-answer-entry"><b>Đọc câu sau:</b><div class="hz" style="margin-top:8px">${esc(q.targetText||prompt)}</div></div>`:`<textarea id="xy-bank-answer" class="ansbox" rows="3" placeholder="${type==='dictation'||type==='listen'?'Nghe và nhập chữ Hán':type==='translate_zh_vi'?'Nhập bản dịch tiếng Việt':'Nhập câu trả lời'}"></textarea>`}</div>
-      <div id="xy-bank-feedback" class="practice-feedback" aria-live="polite"></div>
-      <div class="xy-bank-queue-actions"><button class="btn" id="xy-bank-check">${isRead?'Hiện đáp án':'Kiểm tra'}</button></div></div>`);
-    const play=()=>{if(audioText)playSmartAudio(AI_BASE.replace(/\/$/,'')+'/tts?text='+encodeURIComponent(audioText),audioText,false);};
-    $('#xy-bank-exit').onclick=()=>{setStudyMode(false);pagePractice();};
-    const replay=$('#xy-bank-replay');if(replay)replay.onclick=play;
-    if(audioText&&practiceSetting('dictation').autoPlay)window.setTimeout(()=>{if(!checked&&$('#xy-bank-replay'))play();},700);
-    const check=$('#xy-bank-check');
-    check.onclick=()=>{
-      if(checked){
-        index++;
-        if(index>=queue.length){setStudyMode(false);shell(`<div class="card center"><div class="big">🎉</div><h2>Hoàn thành!</h2><p class="muted">${esc(title)} · Đã làm ${queue.length} câu</p><button class="btn" id="xy-bank-return">Về trung tâm luyện tập</button></div>`);$('#xy-bank-return').onclick=()=>pagePractice();return;}
-        renderQuestion();return;
-      }
-      const answer=$('#xy-bank-answer')?.value.trim()||'';
-      if(!isRead&&!answer){toast('Bạn hãy nhập câu trả lời trước nhé');return;}
-      const accepted=[...(q.acceptedAnswers||[]),answerRef].filter(Boolean);
-      const exact=accepted.some(x=>same(x,answer));
-      const objective=['dictation','listen','cloze','sentence_order','hanzi','pinyin','mean','recognize'].includes(type);
-      $('#xy-bank-feedback').innerHTML=`<div class="xy-bank-result ${objective?(exact?'ok':'no'):''}"><b>${objective?(exact?'✓ Chính xác':'✗ Chưa đúng'):'Đã hoàn thành – hãy đối chiếu đáp án tham khảo'}</b>
-        <div class="xy-bank-reference"><span>Đáp án tham khảo</span><strong>${esc(answerRef||'Chưa có đáp án tham khảo')}</strong></div>
-        ${q.pinyin?`<div><b>Pinyin:</b> ${esc(q.pinyin)}</div>`:''}${q.partOfSpeech?`<div><b>Từ loại:</b> ${esc(q.partOfSpeech)}</div>`:''}${q.meaning?`<div><b>Nghĩa:</b> ${esc(q.meaning)}</div>`:''}${q.explanation?`<div class="muted">${esc(q.explanation)}</div>`:''}</div>`;
-      checked=true;check.textContent=index===queue.length-1?'Hoàn thành':'Tiếp theo →';check.classList.add('is-next');
-      const input=$('#xy-bank-answer');if(input)input.disabled=true;
-    };
-    const input=$('#xy-bank-answer');if(input)input.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();check.click();}});
-  };
-  renderQuestion();
-}
-
 async function pagePractice(){
   ACTIVE_PRACTICE_TYPE=null;
   const lessons=LESSONS;
+  let publishedBank=[];
   try{ if(STATE.code){const ss=await practiceSettingsRef(STATE.code).get();PRACTICE_SETTINGS=ss.exists?(ss.data().types||{}):{};} }catch(e){console.warn('Không tải được thiết lập luyện tập',e);}
+  try{
+    if(STATE.code){
+      const snap=await bankCol(STATE.code).where('status','==','published').get();
+      publishedBank=snap.docs.map(d=>({id:d.id,...d.data()}));
+    }
+  }catch(e){console.warn('Không tải được câu hỏi đã phát hành',e);}
   if(!PRAC.lid) PRAC.lid=STATE.lesson||(lessons[0]&&lessons[0].id)||null;
   const currentIndex=Math.max(0,lessons.findIndex(l=>l.id===PRAC.lid));
   const maxLesson=lessons[currentIndex]||lessons[0];
@@ -1076,9 +992,12 @@ async function pagePractice(){
       {g:'hanzi',ic:'✍️',t:'Gõ chữ Hán',d:'Nhìn nghĩa và nhập chữ Hán'},
       {g:'pinyin',ic:'🔤',t:'Gõ pinyin',d:'Nhìn chữ Hán và nhập pinyin (không phát audio)'}]}
   ];
+  const bankItems=publishedBank; 
+  const bankPublished=bankItems.length;
   shell(`<div class="card">
     <div class="spread"><h2 style="margin:0">🎲 练习中心 · Trung tâm luyện tập</h2></div>
     <p class="muted" style="margin:6px 0 0">Luyện tập tự chọn theo phạm vi bài đã học. Kết quả luyện thêm không thay đổi lịch ôn ngắt quãng chính.</p>
+    <div class="soft" style="padding:10px 12px;margin-top:10px;font-size:.86rem">📚 Bài luyện mở rộng đã được giáo viên phát hành: <b>${bankPublished}</b>. Nội dung được đồng bộ từ ngân hàng câu hỏi của giáo viên.</div>
     <div style="margin:16px 0 6px;font-weight:700">1. Chọn phạm vi kiến thức</div>
     <div class="seg" id="prac-scope">${scopes.map(x=>`<button data-s="${x.k}" class="${PRAC.scope===x.k?'on':''}">${x.t}</button>`).join('')}</div>
     <div id="prac-range" style="margin-top:12px" ${PRAC.scope==='range'?'':'hidden'}>
@@ -1105,7 +1024,11 @@ async function pagePractice(){
         
       </div>
     </div>
-
+    <div class="card" style="margin-top:16px">
+      <div class="spread"><h3 style="margin:0">📚 Bài luyện mở rộng từ giáo viên</h3><button class="btn sm" id="bank-student-refresh">↻ Cập nhật</button></div>
+      <p class="muted" style="font-size:.84rem;margin:6px 0 12px">Đây là nội dung luyện tập tự chọn, không phải bài tập bắt buộc và không tính vào tiến độ SBT.</p>
+      ${bankItems.length?Object.entries(bankItems.reduce((groups,q)=>{const key=q.type||'other';(groups[key]||(groups[key]=[])).push(q);return groups;},{})).map(([type,items])=>`<section class="xy-bank-student-group" style="margin:14px 0"><h4 style="margin:0 0 8px;color:#315d83">${esc(({dictation:'Nghe chép',translate_zh_vi:'Dịch Trung → Việt',translate_vi_zh:'Dịch Việt → Trung',cloze:'Điền từ',sentence_order:'Sắp xếp câu',compose_sentence:'Đặt câu',read_aloud:'Luyện đọc',recognize:'Nhận diện nghĩa',pinyin:'Gõ pinyin',hanzi:'Gõ chữ Hán',listen:'Nghe → gõ chữ',mean:'Chọn nghĩa',flash:'Thẻ lật'})[type]||typeName[type]||type)}</h4><div class="grid cols2">${items.map(q=>`<button class="gamecard bank-student-item" data-bank-id="${esc(q.id)}" style="text-align:left"><small>${esc((q.lessonIds||[]).join(', '))}</small><b>${esc(q.prompt||q.targetText||'Câu hỏi')}</b><small>${esc(q.explanation||'Mở để làm câu hỏi')}</small></button>`).join('')}</div></section>`).join(''):'<div class="muted" style="padding:14px">Chưa có câu hỏi được phát hành. Giáo viên có thể duyệt câu hỏi trong giao diện giáo viên.</div>'}
+    </div>
   </div>`);
   const fromEl=document.getElementById('prac-from'),toEl=document.getElementById('prac-to');
   if(fromEl)fromEl.value=PRAC.from;
@@ -1116,16 +1039,16 @@ async function pagePractice(){
   root.querySelectorAll('.gamecard[data-g]').forEach(c=>c.onclick=()=>{
     const cfg=practiceQueueScope();
     if(!cfg) return toast('Phạm vi bài học không hợp lệ');
-    const game=c.dataset.g;
-    xyLaunchPractice(game,()=>startGame(game,cfg.scope,cfg.from||cfg.lid,{noSchedule:true,mode:'practice',rangeTo:cfg.to}));
+    startGame(c.dataset.g,cfg.scope,cfg.from||cfg.lid,{noSchedule:true,mode:'practice',rangeTo:cfg.to});
   });
   root.querySelectorAll('.gamecard[data-template]').forEach(c=>c.onclick=()=>{
     const cfg=practiceQueueScope();
     if(!cfg) return toast('Phạm vi bài học không hợp lệ');
-    const kind=c.dataset.template;
     const words=buildQueue(cfg.scope,cfg.from||cfg.lid,cfg.to,{preserveOrder:true}).map(x=>x.w).filter(Boolean);
-    xyLaunchPractice(kind,()=>startTemplatePractice(kind,words));
+    startTemplatePractice(c.dataset.template,words);
   });
+  const br=$('#bank-student-refresh'); if(br)br.onclick=()=>pagePractice();
+  root.querySelectorAll('.bank-student-item').forEach(b=>b.onclick=()=>{const q=bankItems.find(x=>x.id===b.dataset.bankId);if(q)runPublishedBankQuestion(q);});
 }
 function practiceScopeDescription(scope,lid,from,to){
   if(scope==='lesson')return 'Đang chọn: bài hiện tại.';
@@ -1254,12 +1177,12 @@ function startTemplatePractice(kind, sourceWords){
         else if(extra==='self-translate-zhvi'||extra==='self-translate-vizh'){
           const task=extra==='self-translate-zhvi'?'zhvi':'vizh';
           const source=task==='zhvi'?(w.ex||w.hanzi):(w.exVi||w.vi);
-          const button=$('#template-check');button.disabled=true;button.textContent='Gemini đang chấm…';
-          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Gemini chấm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}<br><small>Gợi ý: ${esc(data.suggestion||'')}</small>`;const sc=Number(data.score)||0;ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
+          const button=$('#template-check');button.disabled=true;button.textContent='Đang chấm…';
+          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}`;const sc=Number(data.score)||0;ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         else if(extra==='compose'){
-          const button=$('#template-check');button.disabled=true;button.textContent='Gemini đang chấm…';
-          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Gemini chấm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
+          const button=$('#template-check');button.disabled=true;button.textContent='Đang chấm…';
+          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         if(['pinyin','hanzi'].includes(extra)&&ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else if(['pinyin','hanzi'].includes(extra))streak=0;
         completed++;
@@ -1268,7 +1191,18 @@ function startTemplatePractice(kind, sourceWords){
         const el=$('#template-answer');if(el)el.disabled=true;
       }
       const feedback=$('#template-feedback');
-      if(feedback && !feedback.querySelector('.xy-answer-word-block')){const reveal=document.createElement('div');reveal.className='xy-answer-word-block';reveal.innerHTML=answerWordBlock(w);feedback.appendChild(reveal);}
+      if(feedback && ['self-translate-zhvi','self-translate-vizh'].includes(extra)){
+        const sample=w.ex||w.hanzi||'';
+        const samplePinyin=w.exPinyin||w.sentencePinyin||w.pinyin||'';
+        const sampleMeaning=w.exVi||w.vi||'';
+        const reference=document.createElement('div');
+        reference.className='soft';
+        reference.style.cssText='padding:12px;margin-top:10px';
+        reference.innerHTML=`<b>Đáp án tham khảo</b><div style="font-size:1.2rem;font-weight:800;margin-top:6px">${esc(sample)}</div>${samplePinyin?`<div style="margin-top:4px">${esc(samplePinyin)}</div>`:''}${sampleMeaning?`<div class="muted" style="margin-top:4px">${esc(sampleMeaning)}</div>`:''}`;
+        feedback.appendChild(reference);
+      }else if(feedback && !feedback.querySelector('.xy-answer-word-block') && !['self-translate-zhvi','self-translate-vizh'].includes(extra)){
+        const reveal=document.createElement('div');reveal.className='xy-answer-word-block';reveal.innerHTML=answerWordBlock(w);feedback.appendChild(reveal);
+      }
       $('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');
     };
   }
@@ -1316,8 +1250,8 @@ function startGame(game,scope,lid,opts){
   async function grade(item,g){
     const ms=Date.now()-tStart;
     if(!item._celebrated) celebrate(item,g===2);
-    // Audio for the next item is intentionally not played here.
-    // It starts only after the learner presses Next and the next prompt is rendered.
+    const nextItem=queue[i+1];
+    if(cfg.autoPlay && cfg.audio && !['pinyin','hanzi'].includes(game) && nextItem && nextItem.w && !nextItem._autoPlayed){ nextItem._autoPlayed=true; playWord(nextItem.w,false); }
     if(noSchedule){
       // Luyện tập thêm: KHÔNG tạo/đổi lịch ôn ngắt quãng. Chỉ cập nhật đúng/sai nếu thẻ đã tồn tại.
       const c=CARDS[item.w.id];
@@ -1334,10 +1268,7 @@ function startGame(game,scope,lid,opts){
   function step(){
     if(i>=queue.length) return finish(false);
     const item=queue[i], w=item.w; tStart=Date.now();
-    if(cfg.autoPlay && cfg.audio && !['pinyin','hanzi'].includes(game) && !item._autoPlayed){
-      item._autoPlayed=true;
-      window.setTimeout(()=>{if(i<queue.length && queue[i]===item)playWord(w,false);},650);
-    }
+    if(cfg.autoPlay && cfg.audio && !['pinyin','hanzi'].includes(game) && !item._autoPlayed){ item._autoPlayed=true; playWord(w,false); }
     if(game==='flash') return flashCard(item);
     if(game==='listen') return listenCard(item);
     if(game==='pinyin') return typeCard(item,'pinyin');
@@ -1454,7 +1385,7 @@ function startGame(game,scope,lid,opts){
     root.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
       const ok=b.dataset.v===w.vi;
       celebrate(item,ok);
-      // Next-item audio is deferred until the learner explicitly advances.
+      const nextItem=queue[i+1]; if(cfg.autoPlay&&cfg.audio&&nextItem && nextItem.w && !nextItem._autoPlayed){nextItem._autoPlayed=true;playWord(nextItem.w,false);}
       root.querySelectorAll('.opt').forEach(x=>{x.disabled=true; if(x.dataset.v===w.vi)x.classList.add('ok'); else if(x===b)x.classList.add('no');});
       const reveal=document.createElement('div');reveal.innerHTML=answerWordBlock(w);$('#opts').after(reveal);
       setTimeout(()=>grade(item, ok?2:0), ok?1800:2200);
