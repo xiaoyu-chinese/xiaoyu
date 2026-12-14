@@ -182,7 +182,7 @@ const NAV_GROUPS=[
 ];
 function xtopbar(){return `<div class="xtop">
   <a class="xbrand" href="#" data-r="home"><img src="avatar.png" alt="XiaoYu"><div><b>XiaoYu Chinese</b><small>Học tiếng Trung – Vững tương lai</small></div></a>
-  <div class="xtop-r"><button class="xbell" data-r="_help" title="Hướng dẫn sử dụng" style="border:none;background:none;cursor:pointer;font-size:1.1rem">❔</button><div class="xbell">🔔</div><img class="xava" src="avatar.png" alt="Avatar"></div>
+  <div class="xtop-r"><button class="xbell" data-r="_help" title="Hướng dẫn sử dụng" style="border:none;background:none;cursor:pointer;font-size:1.1rem">❔</button><button class="xbell" data-r="_notifications" title="Thông báo" style="border:0;background:none;cursor:pointer">🔔</button><img class="xava" src="avatar.png" alt="Avatar"></div>
 </div>`;}
 function xcourse(){const cid=esc(STATE.courseId||'HSK3');
   return `<div class="xcourse" style="background-image:url(hsk3.jpg)"><span class="xtag">KHÓA HỌC ${cid}</span><h2>${cid}</h2><small>Tự tin nói – Hiểu sâu hơn</small></div>`;}
@@ -203,6 +203,7 @@ function shell(inner,rail){
     const r=b.dataset.r;
     if(r==='_out'){liveCleanup();STATE.sid=null;STATE.role=null;ME=null;CARDS={};viewLanding();return;}
     if(r==='_help'){ showOnboarding(true); return; }
+    if(r==='_notifications'){ pageNotifications(); return; }
     go(r);
   });
 }
@@ -337,7 +338,9 @@ function pageLesson(id){
   const lw=lesson.words; const lLearned=lw.filter(w=>CARDS[w.id]&&(CARDS[w.id].seen||0)>0).length; const lMastered=lw.filter(w=>masteryOf(w.id)>=5).length; const lUnseen=Math.max(0,lw.length-lLearned);
   const lessonTabs=LESSONS.map(l=>`<button class="xls ${l.id===lesson.id?'on':''}" data-les="${l.id}">Bài ${LESSONS.indexOf(l)+1}</button>`).join('');
 
+  const studentDisplayName=((ME&&ME.name)||(STATE.me&&STATE.me.name)||(auth.currentUser&&auth.currentUser.displayName)||'bạn học viên').trim();
   const main=`
+    <div class="xy-welcome"><div><small>Chào mừng bạn quay lại XiaoYu Chinese</small><h2>Xin chào, ${esc(studentDisplayName)}! 👋</h2><p>Hôm nay chúng ta cùng học và tiến bộ nhé!</p></div><span aria-hidden="true">🌸</span></div>
     <div class="xhero" style="background-image:url(hsk3.jpg)">
       <div class="xhero-in">
         <div class="xcrumb">Khóa học › ${esc(STATE.courseId||'HSK3')} › <b>Bài ${lesNo}</b></div>
@@ -935,6 +938,7 @@ async function runPublishedBankQuestion(q){
       fb.innerHTML=`<div class="opt ${exact?'ok':'no'}">${exact?'✓ Chính xác':'Cần đối chiếu'}<div style="margin-top:6px"><b>Đáp án tham khảo:</b> ${esc(answerRef)}</div></div>`;
       appendLinkedWord();btn.textContent='Đã kiểm tra';return;
     }
+    let aiData=null;
     try{
       const task=type==='translate_zh_vi'?'zhvi':type==='translate_vi_zh'?'vizh':'';
       let resp;
@@ -944,7 +948,7 @@ async function runPublishedBankQuestion(q){
         resp=await fetch(AI_BASE+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:q.targetText,sentence:answer,scene:prompt})});
       }
       if(resp&&resp.ok){
-        const data=await resp.json();
+        const data=await resp.json(); aiData=data;
         fb.innerHTML=`<div class="soft" style="padding:12px"><b>Kết quả AI ${data.score!=null?'· '+esc(data.score)+'/10':''}</b><p style="margin:6px 0">${esc(data.feedback||data.level||'Đã nhận kết quả')}</p>${data.suggestion?`<p><b>Gợi ý:</b> ${esc(data.suggestion)}</p>`:''}<p><b>Đáp án tham khảo:</b> ${esc(answerRef)}</p></div>`;
       }else{
         fb.innerHTML=`<div class="soft" style="padding:12px"><b>Chưa chấm được tự động.</b><p>${esc(answerRef)}</p><p class="muted">${esc(q.explanation||'Bạn hãy tự đối chiếu với đáp án tham khảo.')}</p></div>`;
@@ -953,6 +957,19 @@ async function runPublishedBankQuestion(q){
       fb.innerHTML=`<div class="soft" style="padding:12px"><b>Không kết nối được hệ thống chấm.</b><p>Đáp án tham khảo: ${esc(answerRef)}</p></div>`;
     }
     appendLinkedWord();
+    if(aiData&&typeof aiData.score==='number'){
+      const ask=document.createElement('button');ask.className='btn btn-light block';ask.style.marginTop='12px';ask.textContent='📝 Nhờ giáo viên chấm thủ công';
+      ask.onclick=async()=>{
+        ask.disabled=true;ask.textContent='Đang gửi yêu cầu…';
+        try{
+          const ref=db.collection('classes').doc(STATE.code).collection('manualGrading').doc();
+          await ref.set({uid:STATE.sid,studentName:(ME&&ME.name)||(STATE.me&&STATE.me.name)||'',email:(ME&&ME.email)||'',classCode:STATE.code,lessonId:(q.lessonIds||[])[0]||STATE.lesson||'',lessonTitle:(q.lessonIds||[])[0]||STATE.lesson||'',type,typeLabel:title,prompt,answer,referenceAnswer:answerRef,aiScore:Number(aiData.score),aiFeedback:aiData.feedback||aiData.level||'',aiSuggestion:aiData.suggestion||'',status:'pending',createdAt:Date.now(),attemptNo:1,source:'published_question_bank',questionId:q.id});
+          toast('Đã gửi yêu cầu chấm thủ công cho giáo viên.');
+          ask.textContent='✓ Đã gửi yêu cầu chấm';
+        }catch(e){ask.disabled=false;ask.textContent='📝 Nhờ giáo viên chấm thủ công';toast('Gửi yêu cầu thất bại: '+authErr(e));}
+      };
+      fb.appendChild(ask);
+    }
     btn.textContent='Đã kiểm tra';
   };
 }
@@ -1159,7 +1176,7 @@ function startTemplatePractice(kind, sourceWords){
       } else {
         const val=$('#template-answer')?.value||'';
         if(!val.trim())return toast('Bạn hãy nhập câu trả lời trước nhé');
-        checked=true;let ok=false,fb='';
+        checked=true;let ok=false,fb='',aiScore=null,aiFeedback='';
         if(extra==='dictation'){
           const expected=w.ex||w.hanzi;
           const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
@@ -1167,7 +1184,7 @@ function startTemplatePractice(kind, sourceWords){
             const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'dictation',source:expected,answer:val,meaning:w.exVi||w.vi||''})});
             const data=await res.json();
             if(!res.ok||data.error)throw new Error(data.error||'Gemini chưa chấm được');
-            const score=Math.max(0,Math.min(10,Number(data.score)||0));ok=score>=8;
+            const score=Math.max(0,Math.min(10,Number(data.score)||0));aiScore=score;aiFeedback=data.feedback||data.level||'';ok=score>=8;
             fb=`<b>Điểm nghe chép: ${score}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}<br><b>Câu đúng:</b> ${esc(expected)}<br><b>Nghĩa tiếng Việt:</b> ${esc(w.exVi||w.vi||'Chưa có nghĩa tham khảo')}`;
             if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;
           }catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không chấm được: '+(err.message||'Kiểm tra Worker và GEMINI_API_KEY'));}finally{button.disabled=false;}
@@ -1178,11 +1195,11 @@ function startTemplatePractice(kind, sourceWords){
           const task=extra==='self-translate-zhvi'?'zhvi':'vizh';
           const source=task==='zhvi'?(w.ex||w.hanzi):(w.exVi||w.vi);
           const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
-          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}`;const sc=Number(data.score)||0;ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
+          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/evaluate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,source,answer:val})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');aiScore=Number(data.score)||0;aiFeedback=data.feedback||data.level||'';fb=`<b>Chấm điểm: ${Number(data.score)||0}/10 · ${esc(data.level||'')}</b><br>${esc(data.feedback||'')}`;const sc=Number(data.score)||0;ok=sc>=6;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         else if(extra==='compose'){
           const button=$('#template-check');button.disabled=true;button.textContent='Chấm điểm';
-          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');fb=`<b>Chấm điểm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
+          try{const res=await fetch(AI_BASE.replace(/\/$/,'')+'/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word:w.hanzi,sentence:val,scene:`Tự đặt câu HSK3 với từ ${w.hanzi} (${w.vi}).`})});const data=await res.json();if(!res.ok||data.error)throw new Error(data.error||'Không chấm được');aiScore=Number(data.score)||0;aiFeedback=data.feedback||'';fb=`<b>Chấm điểm: ${Number(data.score)||0}/10</b><br>${esc(data.feedback||'')}`;ok=!!data.correct;if(ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else streak=0;}catch(err){checked=false;button.disabled=false;button.textContent=answerLabel;return toast('Không kết nối được AI: '+(err.message||'thử lại sau'));}finally{button.disabled=false;}
         }
         if(['pinyin','hanzi'].includes(extra)&&ok){correct++;streak++;playCorrectChime();showXiaoYuPraise(streak);}else if(['pinyin','hanzi'].includes(extra))streak=0;
         completed++;
@@ -1202,6 +1219,23 @@ function startTemplatePractice(kind, sourceWords){
         feedback.appendChild(reference);
       }else if(feedback && !feedback.querySelector('.xy-answer-word-block') && !['self-translate-zhvi','self-translate-vizh'].includes(extra)){
         const reveal=document.createElement('div');reveal.className='xy-answer-word-block';reveal.innerHTML=answerWordBlock(w);feedback.appendChild(reveal);
+      }
+      if(aiScore!==null){
+        const ask=document.createElement('button');ask.className='btn btn-light block';ask.style.marginTop='10px';ask.textContent='📝 Nhờ giáo viên chấm thủ công';
+        ask.onclick=async()=>{
+          ask.disabled=true;ask.textContent='Đang gửi yêu cầu…';
+          try{
+            await db.collection('classes').doc(STATE.code).collection('manualGrading').add({
+              uid:STATE.sid,studentName:(ME&&ME.name)||(STATE.me&&STATE.me.name)||'',email:(ME&&ME.email)||'',classCode:STATE.code,
+              lessonId:w.lessonId||STATE.lesson||'',lessonTitle:w.lessonId||STATE.lesson||'',type:extra,
+              typeLabel:labels[kind]||kind,prompt:`${w.hanzi||''} ${w.vi||''}`.trim(),answer:val,
+              referenceAnswer:w.ex||w.hanzi||w.vi||'',aiScore:Number(aiScore),aiFeedback,
+              status:'pending',createdAt:Date.now(),attemptNo:1,source:'template_practice',wordId:w.id
+            });
+            toast('Đã gửi yêu cầu chấm thủ công cho giáo viên.');ask.textContent='✓ Đã gửi yêu cầu chấm';
+          }catch(e){ask.disabled=false;ask.textContent='📝 Nhờ giáo viên chấm thủ công';toast('Gửi yêu cầu thất bại: '+authErr(e));}
+        };
+        feedback.appendChild(ask);
       }
       $('#template-check').textContent='Tiếp theo →';$('#template-check').classList.add('is-next');
     };
@@ -1421,6 +1455,46 @@ function pageSBT(){
 }
 
 /* ================= TỔNG QUAN ================= */
+
+async function pageNotifications(){
+  shell('<div class="card"><h2>🔔 Thông báo</h2><p class="muted">Đang tải thông báo…</p></div>');
+  let rows=[];
+  try{
+    const snap=await db.collection('classes').doc(STATE.code).collection('studentNotifications').where('uid','==',STATE.sid).get();
+    rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  }catch(e){return shell(`<div class="card"><h2>🔔 Thông báo</h2><p class="muted">Không tải được thông báo: ${esc(authErr(e))}</p></div>`);}
+  shell(`<div class="card"><div class="spread"><h2>🔔 Thông báo của bạn</h2><span class="pill">${rows.filter(x=>!x.read).length} chưa đọc</span></div>
+    ${rows.length?rows.map(x=>`<button class="listbtn xy-notification" data-id="${esc(x.id)}" data-grade="${esc(x.manualGradeId||'')}" style="text-align:left;width:100%;margin-top:9px"><div class="spread"><b>${esc(x.title||'Thông báo')}</b><small class="muted">${x.createdAt?new Date(x.createdAt).toLocaleString('vi-VN'):''}</small></div><p style="margin:5px 0">${esc(x.message||'')}</p><small class="muted">${x.read?'Đã xem':'● Chưa đọc'}</small></button>`).join(''):'<p class="muted" style="padding:18px 0">Bạn chưa có thông báo nào.</p>'}
+    <button class="btn btn-light" id="noti-back" style="margin-top:14px">← Quay lại bài học</button></div>`);
+  $('#noti-back').onclick=()=>pageLesson();
+  root.querySelectorAll('.xy-notification').forEach(b=>b.onclick=async()=>{
+    const n=rows.find(x=>x.id===b.dataset.id);
+    try{if(n&&!n.read)await db.collection('classes').doc(STATE.code).collection('studentNotifications').doc(n.id).update({read:true,readAt:Date.now()});}catch(e){}
+    if(b.dataset.grade)return pageStudentGradeResult(b.dataset.grade);
+  });
+}
+async function pageStudentGradeResult(id){
+  let grade,notification;
+  try{
+    const ref=db.collection('classes').doc(STATE.code).collection('manualGrading').doc(id);
+    const snap=await ref.get();if(!snap.exists)return toast('Không tìm thấy kết quả chấm');
+    grade=snap.data();
+    if(grade.uid!==STATE.sid)return toast('Bạn không có quyền xem kết quả này');
+    if(grade.status==='graded')await ref.update({status:'seen',studentSeenAt:Date.now()});
+  }catch(e){return toast(authErr(e));}
+  shell(`<div class="card" style="max-width:850px;margin:0 auto">
+    <div class="spread"><span class="pill">Kết quả chấm thủ công</span><button class="linklike" id="grade-back">← Thông báo</button></div>
+    <h2 style="margin-top:12px">Kết quả bài luyện tập</h2>
+    <p class="muted">${esc(grade.lessonTitle||grade.lessonId||'')} · ${esc(grade.typeLabel||grade.type||'')}</p>
+    <div class="grid cols2"><div class="soft" style="padding:14px"><small>Điểm AI tham khảo</small><h2>${grade.aiScore==null?'—':esc(String(grade.aiScore))}/10</h2></div><div class="soft" style="padding:14px"><small>Điểm giáo viên chính thức</small><h2 style="color:#16845d">${grade.teacherScore==null?'—':esc(String(grade.teacherScore))}/10</h2></div></div>
+    <div style="margin-top:14px"><b>Câu trả lời của bạn</b><div class="soft" style="padding:12px;margin-top:6px;white-space:pre-wrap">${esc(grade.answer||'')}</div></div>
+    <div style="margin-top:14px"><b>Nhận xét của giáo viên</b><div class="soft" style="padding:12px;margin-top:6px;white-space:pre-wrap">${esc(grade.teacherComment||'Chưa có nhận xét')}</div></div>
+    <div style="margin-top:14px"><b>Đáp án tham khảo</b><div class="soft" style="padding:12px;margin-top:6px;white-space:pre-wrap">${esc(grade.referenceAnswer||'')}</div></div>
+    <button class="btn block" id="grade-back2" style="margin-top:14px">Quay lại thông báo</button>
+  </div>`);
+  $('#grade-back').onclick=()=>pageNotifications();$('#grade-back2').onclick=()=>pageNotifications();
+}
+
 async function pageStats(){
   shell(`<div class="card center muted">Đang tổng hợp…</div>`);
   const sess=(await sessCol(STATE.code,STATE.sid).get()).docs.map(d=>d.data());
@@ -1750,7 +1824,7 @@ const TC_CSS=`<style>
 .tc-nav{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;padding:9px 12px;border-radius:10px;font-weight:600;color:var(--fg,#243b53);cursor:pointer;font-size:.9rem}
 .tc-nav:hover{background:#f1f5fb}
 .tc-nav.on{background:#eef0ff;color:#4b43c4}
-.tc-nav span{width:20px;text-align:center}
+.tc-nav span{width:20px;text-align:center}.tc-notice-count{margin-left:auto;background:#e5484d;color:#fff;border-radius:999px;min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;font-size:.75rem}
 .tc-main{flex:1;min-width:0}
 .tc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap}
 .tc-top h2{margin:0;font-family:'Baloo 2'}
@@ -1780,7 +1854,8 @@ const TC_CSS=`<style>
 .sk{background:linear-gradient(90deg,#f0f3f8,#e7edf4,#f0f3f8);border-radius:6px;color:transparent;user-select:none}
 @media(max-width:760px){.tconsole{flex-direction:column;padding:8px}.tc-side{width:auto;flex:none;position:static;display:flex;gap:6px;overflow-x:auto;padding:8px}.tc-brand{display:none}.tc-nav{white-space:nowrap;width:auto}}
 </style>`;
-const TC_NAV=[['overview','📊','Tổng quan'],['classes','🏫','Quản lý lớp học'],['students','👥','Học viên'],['vocab','📖','Phân tích từ vựng'],['convo','💬','Lịch sử hội thoại AI'],['report','📋','Báo cáo buổi học'],['tests','📝','Kiểm tra & đánh giá'],['progress','📈','Phân tích tiến bộ'],['settings','⚙️','Cài đặt']];
+let TC_MANUAL_UNSUB=null;
+const TC_NAV=[['overview','📊','Tổng quan'],['classes','🏫','Quản lý lớp học'],['students','👥','Học viên'],['vocab','📖','Phân tích từ vựng'],['convo','💬','Lịch sử hội thoại AI'],['report','📋','Báo cáo buổi học'],['tests','📝','Kiểm tra & đánh giá'],['grading','📝','Bài chờ chấm'],['progress','📈','Phân tích tiến bộ'],['settings','⚙️','Cài đặt']];
 function viewTeacher(screen){
   liveCleanup();
   screen=screen||STATE.tcScreen||'overview'; STATE.tcScreen=screen;
@@ -1797,9 +1872,26 @@ function viewTeacher(screen){
   root.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>viewTeacher(b.dataset.s));
   $('#tc-out').onclick=doLogout;
   tcRoute(screen);
+  startTeacherManualGradeWatch();
 }
+
+function startTeacherManualGradeWatch(){
+  try{if(TC_MANUAL_UNSUB){TC_MANUAL_UNSUB();TC_MANUAL_UNSUB=null;}}catch(e){}
+  if(!STATE.code||!auth.currentUser)return;
+  const nav=root.querySelector('.tc-nav[data-s="grading"]');
+  if(!nav)return;
+  TC_MANUAL_UNSUB=db.collection('classes').doc(STATE.code).collection('manualGrading').onSnapshot(snap=>{
+    const n=snap.docs.filter(d=>d.data().status==='pending'||d.data().status==='draft').length;
+    let badge=nav.querySelector('.tc-notice-count');
+    if(n){
+      if(!badge){badge=document.createElement('b');badge.className='tc-notice-count';nav.appendChild(badge);}
+      badge.textContent=String(n);
+    }else if(badge)badge.remove();
+  },err=>console.warn('Không theo dõi được thông báo chấm thủ công',err));
+}
+
 function tcRoute(s){
-  const meta={overview:['Bảng điều khiển giáo viên','Theo dõi & đánh giá quá trình học từ vựng của học viên'],classes:['Quản lý lớp học','Danh sách lớp, lịch học & tài liệu'],students:['Học viên','Danh sách & hồ sơ từng học viên'],vocab:['Phân tích từ vựng','Tình trạng từ vựng của cả lớp'],convo:['Lịch sử hội thoại AI','Transcript & phân tích các buổi luyện nói'],report:['Báo cáo buổi học','Tổng kết từng buổi Live'],tests:['Kiểm tra & đánh giá','Bài kiểm tra & ngân hàng câu hỏi'],progress:['Phân tích tiến bộ','Xu hướng kết quả theo thời gian'],settings:['Cài đặt','Thông tin lớp học']};
+  const meta={overview:['Bảng điều khiển giáo viên','Theo dõi & đánh giá quá trình học từ vựng của học viên'],classes:['Quản lý lớp học','Danh sách lớp, lịch học & tài liệu'],students:['Học viên','Danh sách & hồ sơ từng học viên'],vocab:['Phân tích từ vựng','Tình trạng từ vựng của cả lớp'],convo:['Lịch sử hội thoại AI','Transcript & phân tích các buổi luyện nói'],report:['Báo cáo buổi học','Tổng kết từng buổi Live'],tests:['Kiểm tra & đánh giá','Bài kiểm tra & ngân hàng câu hỏi'],grading:['Bài chờ chấm','Các yêu cầu học viên gửi giáo viên chấm thủ công'],progress:['Phân tích tiến bộ','Xu hướng kết quả theo thời gian'],settings:['Cài đặt','Thông tin lớp học']};
   const t=$('#tc-title'),sub=$('#tc-sub'); if(t)t.textContent=(meta[s]||['',''])[0]; if(sub)sub.textContent=(meta[s]||['',''])[1];
   const body=$('#panel');
   if(s==='overview')return tcOverview(body);
@@ -1813,6 +1905,88 @@ function tcRoute(s){
   if(s==='settings')return tcSettings(body);
   body.innerHTML='<p class="muted">—</p>';
 }
+
+async function tcManualGrading(panel){
+  panel=panel||$('#panel');
+  if(!panel)return;
+  panel.innerHTML='<p class="muted">Đang tải bài học viên gửi chấm…</p>';
+  let docs=[];
+  try{
+    const snap=await db.collection('classes').doc(STATE.code).collection('manualGrading').get();
+    docs=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  }catch(e){
+    panel.innerHTML=`<div class="soft" style="padding:14px"><b>Không tải được danh sách bài chờ chấm.</b><p>${esc(authErr(e))}</p><small>Kiểm tra Firestore Rules đã được Publish chưa.</small></div>`;
+    return;
+  }
+  const pending=docs.filter(x=>x.status==='pending'||x.status==='draft');
+  const graded=docs.filter(x=>x.status==='graded'||x.status==='seen');
+  panel.innerHTML=`
+    <div class="grid cols3" style="margin-bottom:14px">
+      <div class="stat"><b>${pending.length}</b><span>CHỜ CHẤM</span></div>
+      <div class="stat"><b>${graded.length}</b><span>ĐÃ CHẤM</span></div>
+      <div class="stat"><b>${docs.length}</b><span>TỔNG YÊU CẦU</span></div>
+    </div>
+    <div class="card" style="padding:14px">
+      <div class="spread"><h3 style="margin:0">📥 Bài chờ chấm</h3><button class="btn sm" id="mg-refresh">↻ Làm mới</button></div>
+      ${pending.length?`<div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Học viên</th><th>Bài học</th><th>Dạng bài</th><th>Điểm AI</th><th>Thời gian gửi</th><th></th></tr></thead><tbody>${pending.map(x=>`<tr><td><b>${esc(x.studentName||'Học viên')}</b><small class="muted" style="display:block">${esc(x.email||'')}</small></td><td>${esc(x.lessonTitle||x.lessonId||'—')}</td><td>${esc(x.typeLabel||x.type||'—')}</td><td>${x.aiScore==null?'—':esc(String(x.aiScore))}</td><td>${x.createdAt?new Date(x.createdAt).toLocaleString('vi-VN'):'—'}</td><td><button class="btn sm mg-open" data-id="${esc(x.id)}">Mở bài chấm</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted" style="padding:14px 0">Hiện chưa có bài nào chờ chấm.</p>'}
+    </div>
+    <div class="card" style="padding:14px;margin-top:14px">
+      <h3 style="margin:0 0 10px">🗂 Lịch sử đã chấm</h3>
+      ${graded.length?`<div class="tbl-wrap"><table><thead><tr><th>Học viên</th><th>Dạng bài</th><th>Điểm AI</th><th>Điểm GV</th><th>Ngày chấm</th></tr></thead><tbody>${graded.map(x=>`<tr><td>${esc(x.studentName||'Học viên')}</td><td>${esc(x.typeLabel||x.type||'—')}</td><td>${x.aiScore==null?'—':esc(String(x.aiScore))}</td><td><b>${x.teacherScore==null?'—':esc(String(x.teacherScore))}</b></td><td>${x.gradedAt?new Date(x.gradedAt).toLocaleString('vi-VN'):'—'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Chưa có bài đã chấm.</p>'}
+    </div>`;
+  $('#mg-refresh').onclick=()=>tcManualGrading(panel);
+  panel.querySelectorAll('.mg-open').forEach(b=>b.onclick=()=>tcManualGradeDetail(b.dataset.id,panel));
+}
+async function tcManualGradeDetail(id,panel){
+  panel=panel||$('#panel');
+  let ref=db.collection('classes').doc(STATE.code).collection('manualGrading').doc(id),data;
+  try{const snap=await ref.get();if(!snap.exists)return toast('Bài chấm không còn tồn tại');data=snap.data();}
+  catch(e){return toast(authErr(e));}
+  panel.innerHTML=`
+    <div class="spread" style="margin-bottom:12px"><button class="btn btn-light sm" id="mg-back">← Danh sách</button><span class="pill">Yêu cầu chấm thủ công</span></div>
+    <div class="card">
+      <h2>${esc(data.studentName||'Học viên')}</h2>
+      <p class="muted">${esc(data.classCode||STATE.code)} · ${esc(data.lessonTitle||data.lessonId||'')} · ${esc(data.typeLabel||data.type||'')}</p>
+      <div class="grid cols2"><div class="soft" style="padding:12px"><small>Điểm AI tham khảo</small><h2>${data.aiScore==null?'—':esc(String(data.aiScore))}</h2></div><div class="soft" style="padding:12px"><small>Lượt làm</small><h2>${esc(String(data.attemptNo||1))}</h2></div></div>
+      <div style="margin-top:14px"><b>Đề bài</b><div class="soft" style="padding:12px;margin-top:6px">${esc(data.prompt||'—')}</div></div>
+      <div style="margin-top:12px"><b>Câu trả lời của học viên</b><div class="soft" style="padding:12px;margin-top:6px;white-space:pre-wrap">${esc(data.answer||'—')}</div></div>
+      <div style="margin-top:12px"><b>Đáp án tham khảo</b><div class="soft" style="padding:12px;margin-top:6px;white-space:pre-wrap">${esc(data.referenceAnswer||'Chưa có đáp án tham khảo')}</div></div>
+      <div style="margin-top:12px"><b>Nhận xét AI</b><div class="soft" style="padding:12px;margin-top:6px">${esc(data.aiFeedback||'Không có nhận xét AI')}</div></div>
+      <div class="grid cols2" style="margin-top:14px"><div><label for="mg-score">Điểm giáo viên (thang 10)</label><input id="mg-score" type="number" min="0" max="10" step="0.5" value="${data.teacherScore==null?'':esc(String(data.teacherScore))}" class="ansbox" style="width:100%"></div><div><label>Điểm AI (tham khảo)</label><input disabled value="${data.aiScore==null?'—':esc(String(data.aiScore))}" class="ansbox" style="width:100%"></div></div>
+      <label for="mg-comment" style="display:block;margin-top:12px">Nhận xét của giáo viên</label><textarea id="mg-comment" class="ansbox" rows="4" style="width:100%" placeholder="Nhận xét lỗi sai, cách sửa và hướng ôn tập...">${esc(data.teacherComment||'')}</textarea>
+      <div class="row" style="justify-content:flex-end;margin-top:14px;flex-wrap:wrap"><button class="btn btn-light" id="mg-save">Lưu bản nháp</button><button class="btn" id="mg-send">Gửi kết quả cho học viên</button></div>
+      <p class="muted" style="font-size:.82rem;margin-top:8px">Lưu bản nháp không công bố điểm. Chỉ nút gửi mới cập nhật điểm chính thức và thông báo cho học viên.</p>
+    </div>`;
+  $('#mg-back').onclick=()=>tcManualGrading(panel);
+  const save=async publish=>{
+    const scoreRaw=$('#mg-score').value,comment=$('#mg-comment').value.trim();
+    if(publish&&(scoreRaw===''||!comment))return toast('Hãy nhập điểm và nhận xét trước khi gửi.');
+    if(scoreRaw!==''&&(!Number.isFinite(Number(scoreRaw))||Number(scoreRaw)<0||Number(scoreRaw)>10))return toast('Điểm phải nằm trong khoảng 0–10.');
+    const patch={teacherScore:scoreRaw===''?null:Number(scoreRaw),teacherComment:comment,updatedAt:Date.now(),status:publish?'graded':'draft'};
+    if(publish){patch.gradedAt=Date.now();patch.gradedBy=auth.currentUser.uid;patch.resultSentAt=Date.now();}
+    try{
+      if(publish){
+        // Cập nhật điểm và tạo thông báo trong cùng một batch để tránh gửi thông báo khi chưa lưu điểm (hoặc ngược lại).
+        const batch=db.batch();
+        batch.update(ref,patch);
+        const nref=db.collection('classes').doc(STATE.code).collection('studentNotifications').doc();
+        batch.set(nref,{
+          uid:data.uid,studentName:data.studentName||'',type:'manual_grade_result',
+          title:'Giáo viên đã chấm bài của bạn',message:`${data.typeLabel||data.type||'Bài luyện tập'} đã có kết quả.`,
+          manualGradeId:id,createdAt:Date.now(),read:false
+        });
+        await batch.commit();
+        toast('Đã gửi kết quả cho học viên.');
+        return tcManualGrading(panel);
+      }
+      await ref.update(patch);
+      toast('Đã lưu bản nháp chấm.');
+    }catch(e){toast('Không lưu được: '+authErr(e));}
+  };
+  $('#mg-save').onclick=()=>save(false);
+  $('#mg-send').onclick=()=>{if(confirm('Gửi kết quả chấm này cho học viên? Sau khi gửi, điểm giáo viên sẽ trở thành điểm chính thức.'))save(true);};
+}
+
 async function classData(force){
   if(!force && STATE._rowsCode===STATE.code && STATE._rows) return STATE._rows;
   const d=await loadClassRows(); STATE._rows=d; STATE._rowsCode=STATE.code; return d;

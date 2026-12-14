@@ -928,3 +928,11 @@ body.xy-study-mode #app .practice-card:not(:has(.xy-flash-layout)) .practice-fee
   max-width: 100%;
   box-sizing: border-box;
 }
+
+/* XiaoYu upgrade: student welcome and teacher grading queue */
+.xy-welcome{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 16px;padding:16px 20px;border:1px solid #d7e9fb;border-radius:18px;background:linear-gradient(110deg,#eaf4ff 0%,#f5faff 62%,#fff4e9 100%);color:#234b70}
+.xy-welcome small{font-weight:800;color:#527da4}
+.xy-welcome h2{margin:3px 0;font-family:'Baloo 2',sans-serif;font-size:1.45rem;color:#245d91}
+.xy-welcome p{margin:0;color:#58758e;font-size:.9rem}
+.xy-welcome>span{font-size:2rem}
+@media(max-width:600px){.xy-welcome{padding:13px 14px}.xy-welcome h2{font-size:1.2rem}}
