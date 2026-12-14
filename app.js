@@ -2261,7 +2261,7 @@ async function tcTests(body){
     const loadScript=(src,test)=>new Promise((resolve,reject)=>{if(test()){resolve();return;}const el=document.createElement('script');el.src=src;el.onload=()=>test()?resolve():reject(new Error('Không tải được thư viện đọc tệp'));el.onerror=()=>reject(new Error('Không thể tải thư viện đọc tệp. Kiểm tra kết nối mạng.'));document.head.appendChild(el);});
     // Bulk folder importer – uses the actual workbook schema (14 columns).
     const bulkInput=$m('#bi-folder'), bulkPreview=$m('#bi-folder-preview');
-    const normBulk=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase().replace(/[→–—]/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+    const normBulk=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d').replace(/[→–—]/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
     const bulkTypeMap={
       'nhan dien tu':'recognize',
       'chon nghia':'mean',
