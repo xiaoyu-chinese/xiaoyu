@@ -168,7 +168,7 @@ function showXiaoYuPraise(streak){
 function mbar(lv){let h='<span class="mbar">';for(let i=1;i<=5;i++)h+=`<i class="${i<=lv?'f'+lv:''}"></i>`;return h+'</span>';}
 
 /* ---- chuẩn hoá để tự chấm ---- */
-function normPinyin(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ü/g,'u').replace(/[^a-z]/g,'');}
+function normPinyin(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[üv]/g,'u').replace(/[^a-z]/g,'');}
 function normHan(s){return (s||'').replace(/\s+/g,'').replace(/[，。！？、,.!?]/g,'');}
 
 /* ================= TẢI / LƯU ================= */
