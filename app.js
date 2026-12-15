@@ -1331,7 +1331,9 @@ function startGame(game,scope,lid,opts){
   // Enter: kiểm tra ở lượt đầu; khi nút đổi thành Tiếp theo thì Enter chuyển câu.
   // Textarea chỉ nhận Ctrl/Cmd+Enter để giữ phím Enter cho xuống dòng.
   const gameEnter=e=>{
-    if(e.key!=='Enter' || e.isComposing) return;
+    // Bỏ qua Enter lặp khi giữ phím và Enter đang được IME dùng để xác nhận chữ Hán.
+    // Nếu không, lần Enter lặp có thể kích hoạt nút 'Tiếp theo' ngay sau khi vừa kiểm tra.
+    if(e.key!=='Enter' || e.repeat || e.isComposing || e.keyCode===229) return;
     const target=e.target;
     if(target && target.tagName==='TEXTAREA' && e.shiftKey) return;
     if(target && target.isContentEditable) return;
