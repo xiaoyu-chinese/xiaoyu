@@ -1360,7 +1360,7 @@ function startGame(game,scope,lid,opts){
     if(badge){ badge.textContent=`🔥 Liên hoàn: ${streak}`; badge.classList.toggle('active',streak>0); }
   }
   function frame(inner){
-    const dock=['listen','hanzi'].includes(game)?`<div class="practice-action-dock xy-dock">${cfg.audio?'<button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button>':''}<button type="button" class="btn xy-check-btn" id="ck">Kiểm tra</button></div>`:'';
+    const dock=['listen','hanzi','pinyin'].includes(game)?`<div class="practice-action-dock xy-dock">${cfg.audio?'<button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button>':''}<button type="button" class="btn xy-check-btn" id="ck">Kiểm tra</button></div>`:'';
     shell(`<div class="card practice-card">
       <div class="xy-game-head"><span class="pill">${GAME_NAMES[game]} · ${i+1}/${queue.length}</span><span class="xy-streak-badge" id="xy-streak">🔥 Liên hoàn: ${streak}</span><button class="linklike" id="x">Thoát</button></div>
       <div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(i/queue.length*100)}%"></i></div>
