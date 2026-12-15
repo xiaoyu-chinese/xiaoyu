@@ -1328,13 +1328,21 @@ function startGame(game,scope,lid,opts){
   const session={startedAt:now(),game,reviewed:0,correct:0,wrong:0,scope:(scope==='lesson'?lid:(scope==='range'?`${lid}-${opts&&opts.rangeTo}`:scope)),noSchedule,mode:(opts&&opts.mode)||'review'};
   const gameTracker=beginActiveTracker();const gameActivityPromise=logLearningActivity({eventType:'vocabulary_practice',title:GAME_NAMES[game]||game,activityType:game,startedAt:session.startedAt,status:'in_progress',required:false,scope:session.scope,mode:session.mode,lessonId:scope==='lesson'?lid:STATE.lesson});
   let i=0, tStart=0, streak=0;
+  // Một số bộ gõ phát compositionend trước keydown Enter (và keydown không còn
+  // isComposing/keyCode 229). Ghi nhận IME ở cấp document để Enter xác nhận chữ
+  // không bị hiểu nhầm là lệnh kiểm tra/chuyển câu.
+  let imeComposing=false, lastImeCommitAt=0;
+  const onImeStart=()=>{imeComposing=true;};
+  const onImeEnd=()=>{imeComposing=false;lastImeCommitAt=Date.now();};
+  document.addEventListener('compositionstart',onImeStart,true);
+  document.addEventListener('compositionend',onImeEnd,true);
   // Enter: kiểm tra ở lượt đầu; khi nút đổi thành Tiếp theo thì Enter chuyển câu.
-  // Textarea chỉ nhận Ctrl/Cmd+Enter để giữ phím Enter cho xuống dòng.
   const gameEnter=e=>{
-    // Bỏ qua Enter lặp khi giữ phím và Enter đang được IME dùng để xác nhận chữ Hán.
-    // Nếu không, lần Enter lặp có thể kích hoạt nút 'Tiếp theo' ngay sau khi vừa kiểm tra.
-    if(e.key!=='Enter' || e.repeat || e.isComposing || e.keyCode===229) return;
+    if(e.key!=='Enter' || e.repeat || e.isComposing || e.keyCode===229 || imeComposing) return;
     const target=e.target;
+    // Chặn Enter kết thúc thao tác chọn chữ của IME, kể cả khi trình duyệt
+    // đã phát compositionend ngay trước keydown.
+    if(target && target.tagName==='INPUT' && Date.now()-lastImeCommitAt<250) return;
     if(target && target.tagName==='TEXTAREA' && e.shiftKey) return;
     if(target && target.isContentEditable) return;
     const action=$('#ck');
@@ -1507,6 +1515,8 @@ function startGame(game,scope,lid,opts){
   }
   async function finish(early){
     document.removeEventListener('keydown',gameEnter);
+    document.removeEventListener('compositionstart',onImeStart,true);
+    document.removeEventListener('compositionend',onImeEnd,true);
     setStudyMode(false);
     session.endedAt=now(); session.dur=Math.round((session.endedAt-session.startedAt)/1000); session.activeSeconds=gameTracker.stop(); session.week=weekOf(new Date());
     if(session.reviewed) await sessCol(STATE.code,STATE.sid).add(session);
