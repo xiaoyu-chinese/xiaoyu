@@ -18,7 +18,21 @@ const $=s=>document.querySelector(s);
 const todayKey=()=> new Date().toISOString().slice(0,10);
 const now=()=>Date.now();
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),2600);}
+function toast(m){
+  let host=document.getElementById('xy-toast-host');
+  if(!host){
+    host=document.createElement('div');host.id='xy-toast-host';
+    host.style.cssText='position:fixed;top:18px;right:18px;z-index:2147483647;display:flex;flex-direction:column;gap:10px;width:min(420px,calc(100vw - 32px));pointer-events:none;';
+    document.body.appendChild(host);
+  }
+  const t=document.createElement('div');t.className='toast';t.setAttribute('role','alert');t.setAttribute('aria-live','assertive');
+  t.textContent=String(m??'Có lỗi xảy ra.');
+  t.style.cssText='display:block;position:relative;z-index:2147483647;pointer-events:auto;padding:14px 16px;border-radius:12px;background:#17324d;color:#fff;border:1px solid rgba(255,255,255,.22);box-shadow:0 12px 34px rgba(13,35,58,.28);font-size:14px;line-height:1.5;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap;opacity:1;visibility:visible;';
+  host.appendChild(t);
+  const close=()=>t.remove();
+  t.addEventListener('click',close);
+  setTimeout(close,8000);
+}
 function lsGet(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 const render=h=>{landing.hidden=true;root.hidden=false;root.innerHTML=h;window.scrollTo(0,0);};
@@ -2526,7 +2540,13 @@ async function tcTests(body){
             await loadBank();close();render();toast('Đã tải lên '+items.length+' câu hỏi từ '+Object.keys(groups).length+' dạng bài');
           }catch(err){toast('Không lưu được: '+authErr(err));}
         };
-      }catch(err){imported=[];toast(err.message||'Không đọc được tệp');}
+      }catch(err){
+        imported=[];
+        const msg=err?.message||'Không đọc được tệp';
+        const preview=$m('#bi-preview');
+        if(preview){preview.hidden=false;preview.innerHTML=`<div style="padding:12px;border:1px solid #fecaca;background:#fff7f7;border-radius:10px;color:#991b1b"><b>Không thể đọc tệp</b><p style="margin:6px 0 0">${esc(msg)}</p></div>`;}
+        toast('Không đọc được tệp: '+msg);
+      }
     };
     $m('#b-save').onclick=async()=>{const lesson=lessonSelect.value,typ=typeSelect.value,prompt=$m('#b-prompt').value.trim(),answer=$m('#b-answer').value.trim(),target=$m('#b-target').value.trim();if(!prompt||!answer){toast('Cần nhập nội dung câu hỏi và đáp án tham khảo');return;}const docId='T-'+Date.now();const doc={lessonIds:[lesson],wordIds:[],skill:typ.includes('translate')?'translation':typ==='dictation'?'listening':typ==='read_aloud'?'speaking':'usage',type:typ,difficulty:2,prompt,referenceAnswer:answer,targetText:target,acceptedAnswers:typ==='dictation'||typ==='cloze'?[answer]:[],audioText:typ==='dictation'?(target||answer):'',explanation:$m('#b-explain').value.trim(),sourceType:'teacher',status:'published',autoApproved:true,updatedAt:now(),createdAt:now()};try{await bankCol(STATE.code).doc(docId).set(doc);await loadBank();close();render();toast('Đã thêm và phát hành câu hỏi');}catch(e){toast('Không lưu được: '+authErr(e));}};
   }
