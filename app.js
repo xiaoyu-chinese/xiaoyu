@@ -168,7 +168,7 @@ function showXiaoYuPraise(streak){
 function mbar(lv){let h='<span class="mbar">';for(let i=1;i<=5;i++)h+=`<i class="${i<=lv?'f'+lv:''}"></i>`;return h+'</span>';}
 
 /* ---- chuẩn hoá để tự chấm ---- */
-function normPinyin(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[üv]/g,'u').replace(/[^a-z]/g,'');}
+function normPinyin(s){return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ü/g,'u').replace(/[^a-z]/g,'');}
 function normHan(s){return (s||'').replace(/\s+/g,'').replace(/[，。！？、,.!?]/g,'');}
 
 /* ================= TẢI / LƯU ================= */
@@ -1967,13 +1967,80 @@ async function tcPracticeAssignments(body){
 async function tcPracticeReports(body){
   body.innerHTML='<div class="soft" style="padding:24px">Đang tổng hợp báo cáo luyện tập…</div>';
   try{
-    const [attemptSnap,stuSnap,assignSnap]=await Promise.all([clsRef(STATE.code).collection('practiceAttempts').get(),stuCol(STATE.code).get(),clsRef(STATE.code).collection('practiceAssignments').get()]);
-    const students=stuSnap.docs.map(d=>({id:d.id,...d.data()}));const attempts=attemptSnap.docs.map(d=>({id:d.id,...d.data()}));const assignments=assignSnap.docs.map(d=>({id:d.id,...d.data()}));
-    const avg=attempts.length?Math.round(attempts.reduce((n,a)=>n+(a.officialScore??a.score??0),0)/attempts.length):0;
-    body.innerHTML=`<div class="grid cols3"><div class="stat"><b>${students.length}</b><span>HỌC VIÊN</span></div><div class="stat"><b>${attempts.length}</b><span>LƯỢT LUYỆN TẬP</span></div><div class="stat"><b>${avg}</b><span>ĐIỂM TRUNG BÌNH</span></div></div><section class="xy-teacher-card" style="margin-top:16px"><h3>Tiến độ từng học viên</h3><div class="xy-report-table"><div class="xy-report-row head"><span>Học viên</span><span>Lượt làm</span><span>Điểm TB</span><span>Bắt buộc</span></div>${students.map(st=>{const aa=attempts.filter(a=>a.uid===st.id);const req=new Set(aa.filter(a=>a.required&&a.assignmentId).map(a=>a.assignmentId)).size;const av=aa.length?Math.round(aa.reduce((n,a)=>n+(a.officialScore??a.score??0),0)/aa.length):0;const assigned=assignments.filter(a=>a.targetUid==='all'||a.targetUid===st.id).length;return `<div class="xy-report-row"><b>${esc(st.name||st.displayName||st.id)}</b><span>${aa.length}</span><span>${aa.length?av+'/100':'—'}</span><span>${req}/${assigned}</span></div>`;}).join('')}</div></section><section class="xy-teacher-card" style="margin-top:16px"><h3>Tiến độ theo bài học</h3>${LESSONS.map(l=>{const rows=attempts.filter(a=>(a.lessonIds||[]).includes(l.id));return `<div class="xy-lesson-practice-row"><span>${esc(l.title)}</span><b>${rows.length} lượt · ${rows.length?Math.round(rows.reduce((n,a)=>n+(a.officialScore??a.score??0),0)/rows.length):0} điểm TB</b></div>`;}).join('')}</section><section class="xy-teacher-card" style="margin-top:16px"><h3>Lịch sử bài làm gần đây</h3>${attempts.sort((a,b)=>(b.completedAt||0)-(a.completedAt||0)).slice(0,50).map(a=>`<div class="xy-assignment-row"><div><b>${esc(a.studentName||students.find(s=>s.id===a.uid)?.name||'Học viên')} · ${esc(a.typeLabel||a.type||'Luyện tập')} · Bộ ${a.setNumber||1}</b><small>${a.completedAt?new Date(a.completedAt).toLocaleString('vi-VN'):'—'} · ${a.correct||0}/${a.total||0} câu đạt</small></div><strong>${a.officialScore??a.score??'—'}/100</strong></div>`).join('')||'<p class="muted">Chưa có lượt làm nào.</p>'}</section>`;
+    const [attemptSnap,stuSnap,assignSnap]=await Promise.all([
+      clsRef(STATE.code).collection('practiceAttempts').get(),
+      stuCol(STATE.code).get(),
+      clsRef(STATE.code).collection('practiceAssignments').get()
+    ]);
+    const students=stuSnap.docs.map(d=>({id:d.id,...d.data()}));
+    const attempts=attemptSnap.docs.map(d=>({id:d.id,...d.data(),source:'practiceAttempt'}));
+    const assignments=assignSnap.docs.map(d=>({id:d.id,...d.data()}));
+
+    // Các bài tự luyện trong Trung tâm luyện tập lưu ở students/{uid}/sessions,
+    // không nằm trong practiceAttempts (nơi chủ yếu lưu bộ bài/template được nộp).
+    // Đọc thêm sessions theo từng học viên để báo cáo không bỏ sót lượt luyện tập.
+    const sessionGroups=await Promise.all(students.map(async st=>{
+      try{
+        const snap=await sessCol(STATE.code,st.id).get();
+        return snap.docs.map(d=>({id:d.id,uid:st.id,studentName:st.name||st.displayName||'',...d.data(),source:'session'}))
+          .filter(s=>(s.reviewed||0)>0);
+      }catch(e){
+        console.warn('Không tải được sessions của học viên',st.id,e);
+        return [];
+      }
+    }));
+    const sessions=sessionGroups.flat();
+
+    const reportRows=students.map(st=>{
+      const aa=attempts.filter(a=>a.uid===st.id);
+      const ss=sessions.filter(s=>s.uid===st.id);
+      const total=aa.length+ss.length;
+      const attemptPoints=aa.reduce((n,a)=>n+(a.officialScore??a.score??0),0);
+      const sessionReviewed=ss.reduce((n,s)=>n+(s.reviewed||0),0);
+      const sessionCorrect=ss.reduce((n,s)=>n+(s.correct||0),0);
+      const points=attemptPoints+sessionCorrect/Math.max(1,sessionReviewed)*100*ss.length;
+      const av=total?Math.round(points/total):0;
+      const req=new Set(aa.filter(a=>a.required&&a.assignmentId).map(a=>a.assignmentId)).size;
+      const assigned=assignments.filter(a=>a.targetUid==='all'||a.targetUid===st.id).length;
+      return {student:st,total,av,req,assigned,aa,ss};
+    });
+    const totalAttempts=attempts.length+sessions.length;
+    const weightedPoints=attempts.reduce((n,a)=>n+(a.officialScore??a.score??0),0)
+      +sessions.reduce((n,s)=>n+(s.reviewed?((s.correct||0)/s.reviewed*100):0),0);
+    const avg=totalAttempts?Math.round(weightedPoints/totalAttempts):0;
+    const recent=[
+      ...attempts.map(a=>({...a,reportTitle:`${a.typeLabel||a.type||'Luyện tập'} · Bộ ${a.setNumber||1}`,reportTime:a.completedAt||a.startedAt,reportScore:a.officialScore??a.score??null,reportCorrect:`${a.correct||0}/${a.total||0} câu đạt`})),
+      ...sessions.map(s=>({...s,reportTitle:`${GAME_NAMES[s.game]||s.game||'Luyện tập'} · ${s.scope||'Tự luyện'}`,reportTime:s.endedAt||s.startedAt,reportScore:s.reviewed?Math.round((s.correct||0)/s.reviewed*100):null,reportCorrect:`${s.correct||0}/${s.reviewed||0} câu đúng`}))
+    ].sort((a,b)=>(b.reportTime||0)-(a.reportTime||0));
+
+    body.innerHTML=`<div class="grid cols3">
+      <div class="stat"><b>${students.length}</b><span>HỌC VIÊN</span></div>
+      <div class="stat"><b>${totalAttempts}</b><span>LƯỢT LUYỆN TẬP</span></div>
+      <div class="stat"><b>${avg}</b><span>ĐIỂM TRUNG BÌNH</span></div>
+    </div>
+    <section class="xy-teacher-card" style="margin-top:16px">
+      <h3>Tiến độ từng học viên</h3>
+      <div class="xy-report-table">
+        <div class="xy-report-row head"><span>Học viên</span><span>Lượt làm</span><span>Điểm TB</span><span>Bắt buộc</span></div>
+        ${reportRows.map(r=>`<div class="xy-report-row"><b>${esc(r.student.name||r.student.displayName||r.student.id)}</b><span>${r.total}</span><span>${r.total?r.av+'/100':'—'}</span><span>${r.req}/${r.assigned}</span></div>`).join('')}
+      </div>
+    </section>
+    <section class="xy-teacher-card" style="margin-top:16px">
+      <h3>Tiến độ theo bài học</h3>
+      ${LESSONS.map(l=>{
+        const rows=attempts.filter(a=>(a.lessonIds||[]).includes(l.id));
+        const ss=sessions.filter(s=>s.scope===l.id||s.scope===`lesson:${l.id}`);
+        const count=rows.length+ss.length;
+        const scoreTotal=rows.reduce((n,a)=>n+(a.officialScore??a.score??0),0)+ss.reduce((n,s)=>n+(s.reviewed?((s.correct||0)/s.reviewed*100):0),0);
+        return `<div class="xy-lesson-practice-row"><span>${esc(l.title)}</span><b>${count} lượt · ${count?Math.round(scoreTotal/count):0} điểm TB</b></div>`;
+      }).join('')}
+    </section>
+    <section class="xy-teacher-card" style="margin-top:16px">
+      <h3>Lịch sử bài làm gần đây</h3>
+      ${recent.slice(0,50).map(a=>`<div class="xy-assignment-row"><div><b>${esc(a.studentName||students.find(s=>s.id===a.uid)?.name||'Học viên')} · ${esc(a.reportTitle)}</b><small>${a.reportTime?new Date(a.reportTime).toLocaleString('vi-VN'):'—'} · ${esc(a.reportCorrect)}</small></div><strong>${a.reportScore==null?'—':a.reportScore+'/100'}</strong></div>`).join('')||'<p class="muted">Chưa có lượt làm nào.</p>'}
+    </section>`;
   }catch(e){body.innerHTML=`<div class="soft">Không tải được báo cáo: ${esc(authErr(e))}</div>`;}
 }
-
 async function classData(force){
   if(!force && STATE._rowsCode===STATE.code && STATE._rows) return STATE._rows;
   const d=await loadClassRows(); STATE._rows=d; STATE._rowsCode=STATE.code; return d;
