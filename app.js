@@ -2018,10 +2018,13 @@ async function loadClassRows(){
     const bk=bucketsFromCards(cardMap);
     cards.forEach(c=>{ if((c.wrong||0)>(c.correct||0)) classWeak[c.wid]=(classWeak[c.wid]||0)+1; });
     const totSec=sess.reduce((n,x)=>n+(x.dur||0),0), rev=sess.reduce((n,x)=>n+(x.reviewed||0),0), corr=sess.reduce((n,x)=>n+(x.correct||0),0);
+    let sbtSec=0,pracSec=0;
+    try{ const sb=(await clsRef(STATE.code).collection('students').doc(s.id).collection('sbt').get().catch(()=>({docs:[]}))).docs.map(x=>x.data()); sbtSec=sb.reduce((n,x)=>n+Math.min(x.dur||0,7200),0); }catch(e){}
+    try{ const pa=(await clsRef(STATE.code).collection('practiceAttempts').where('uid','==',s.id).get().catch(()=>({docs:[]}))).docs.map(x=>x.data()); pracSec=pa.reduce((n,x)=>n+Math.round((x.activeDurationMs||0)/1000),0); }catch(e){}
     let results=[]; try{ results=(await resCol(STATE.code,s.id).get()).docs.map(x=>x.data()); }catch(e){}
     const scored=results.filter(x=>typeof x.score==='number');
     const testAvg=scored.length?Math.round(scored.reduce((n,x)=>n+x.score,0)/scored.length):null;
-    rows.push({uid:s.id,name:d.name||'(chưa đặt tên)',email:d.email||'',streak:d.streak||0,learned:cards.length,mastered:bk.g,learning:bk.b,weak:bk.a,wait:bk.wt,bk,sessions:sess.length,time:totSec,acc:rev?Math.round(corr/rev*100):0,testAvg,results,cards,sess,cardMap});
+    rows.push({uid:s.id,name:d.name||'(chưa đặt tên)',email:d.email||'',streak:d.streak||0,learned:cards.length,mastered:bk.g,learning:bk.b,weak:bk.a,wait:bk.wt,bk,sessions:sess.length,time:totSec+sbtSec+pracSec,acc:rev?Math.round(corr/rev*100):0,testAvg,results,cards,sess,cardMap});
   }
   return {rows,classWeak,WM};
 }
