@@ -39,6 +39,15 @@ const CONGRATS=["Hôm nay lại chăm nữa rồi! 🔥","Giữ lửa đỉnh th
  "Người chăm nhất lớp đây rồi 🏆","Từ vựng sợ bạn luôn á 😏","Tuyệt vời ông mặt trời ☀️"];
 
 let STATE={code:null,cls:null,sid:null,role:null,authTab:'student'};
+// Chỉ cho phép một bộ xử lý Enter của trò chơi hoạt động tại một thời điểm.
+// Tránh listener cũ còn sót khi học viên đổi màn hình/đăng xuất/đăng nhập tài khoản khác.
+let ACTIVE_GAME_ENTER=null;
+function clearActiveGameEnter(){
+  if(ACTIVE_GAME_ENTER){
+    document.removeEventListener('keydown',ACTIVE_GAME_ENTER);
+    ACTIVE_GAME_ENTER=null;
+  }
+}
 let ME=null;            // dữ liệu học viên
 let CARDS={};           // {wid: card}
 let ROUTE='home';
@@ -220,7 +229,7 @@ function shell(inner,rail){
   </div>`);
   root.querySelectorAll('[data-r]').forEach(b=>b.onclick=e=>{e.preventDefault();
     const r=b.dataset.r;
-    if(r==='_out'){liveCleanup();STATE.sid=null;STATE.role=null;ME=null;CARDS={};viewLanding();return;}
+    if(r==='_out'){clearActiveGameEnter();liveCleanup();STATE.sid=null;STATE.role=null;ME=null;CARDS={};viewLanding();return;}
     if(r==='_help'){ showOnboarding(true); return; }
     if(r==='_notifications'){ pageNotifications(); return; }
     go(r);
@@ -231,7 +240,7 @@ async function pageNotifications(){
   shell(`<section class="card"><div class="spread"><h2>🔔 Thông báo</h2><span class="pill">${rows.filter(x=>!x.read).length} chưa đọc</span></div>${rows.length?rows.map(n=>`<article class="soft" style="padding:12px;margin:9px 0"><b>${esc(n.title||'Thông báo')}</b><p>${esc(n.message||'')}</p><small class="muted">${localDateTime(n.createdAt)}</small>${n.type==='manual_grading_result'?`<p><b>Điểm giáo viên:</b> ${n.teacherScore??'Đã có kết quả'} · ${esc(n.teacherComment||'')}</p>`:''}</article>`).join(''):'<p class="muted">Bạn chưa có thông báo mới.</p>'}</section>`);
   rows.filter(x=>!x.read).forEach(n=>clsRef(STATE.code).collection('studentNotifications').doc(n.id).update({read:true,readAt:Date.now()}).catch(()=>{}));
 }
-function go(r){ ROUTE=r; liveCleanup();
+function go(r){ clearActiveGameEnter(); ROUTE=r; liveCleanup();
   if(r==='home')return pageHome();
   if(r==='lessons')return pageLesson();
   if(r==='exercise'||r==='sbt')return pageSBT();
@@ -1340,6 +1349,10 @@ function startGame(game,scope,lid,opts){
     e.preventDefault();
     action.click();
   };
+  // Dọn listener của lượt chơi trước (nếu người học rời màn hình giữa chừng).
+  // Nếu không, một lần Enter có thể bị xử lý nhiều lần: kiểm tra rồi lập tức sang câu.
+  clearActiveGameEnter();
+  ACTIVE_GAME_ENTER=gameEnter;
   document.addEventListener('keydown',gameEnter);
   function celebrate(item, isCorrect){
     if(item && item._celebrated) return;
@@ -1350,7 +1363,8 @@ function startGame(game,scope,lid,opts){
     if(badge){ badge.textContent=`🔥 Liên hoàn: ${streak}`; badge.classList.toggle('active',streak>0); }
   }
   function frame(inner){
-    const dock=['listen','hanzi'].includes(game)?`<div class="practice-action-dock xy-dock">${cfg.audio?'<button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button>':''}<button type="button" class="btn xy-check-btn" id="ck">Kiểm tra</button></div>`:'';
+    // Gõ Pinyin cũng cần nút kiểm tra dùng chung với phím Enter.
+    const dock=['listen','hanzi','pinyin'].includes(game)?`<div class="practice-action-dock xy-dock">${cfg.audio&&['listen','hanzi'].includes(game)?'<button type="button" class="btn btn-light" id="game-replay">🔊 Nghe lại</button>':''}<button type="button" class="btn xy-check-btn" id="ck">Kiểm tra</button></div>`:'';
     shell(`<div class="card practice-card">
       <div class="xy-game-head"><span class="pill">${GAME_NAMES[game]} · ${i+1}/${queue.length}</span><span class="xy-streak-badge" id="xy-streak">🔥 Liên hoàn: ${streak}</span><button class="linklike" id="x">Thoát</button></div>
       <div class="progressbar" style="margin:12px 0"><i style="width:${Math.round(i/queue.length*100)}%"></i></div>
@@ -1505,6 +1519,7 @@ function startGame(game,scope,lid,opts){
   }
   async function finish(early){
     document.removeEventListener('keydown',gameEnter);
+    if(ACTIVE_GAME_ENTER===gameEnter) ACTIVE_GAME_ENTER=null;
     setStudyMode(false);
     session.endedAt=now(); session.dur=Math.round((session.endedAt-session.startedAt)/1000); session.activeSeconds=gameTracker.stop(); session.week=weekOf(new Date());
     if(session.reviewed) await sessCol(STATE.code,STATE.sid).add(session);
