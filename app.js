@@ -1170,6 +1170,18 @@ async function submitManualGradeRequest(set,assignment,q,result){
   }catch(e){console.error(e);toast('Chưa gửi được yêu cầu. Vui lòng thử lại.');return null;}
 }
 
+// Cầu nối để module SBT dùng chung quy trình gửi yêu cầu chấm thủ công.
+window.XYRequestSbtManualGrade = async ({unit, questionNumber, word, scene, answer, aiScore, feedback}) => {
+  const set={id:`sbt-unit-${unit}`,number:unit,type:'compose'};
+  const q={id:`sbt-${unit}-compose-${questionNumber}`,prompt:`Bài tập SBT ${unit} – Câu ${questionNumber}: Đặt câu với từ “${word}”.${scene?` Bối cảnh tranh: ${scene}`:''}`};
+  return submitManualGradeRequest(set,null,q,{
+    answer:answer||'',
+    aiScore:aiScore!==null&&aiScore!==undefined&&aiScore!==''&&Number.isFinite(Number(aiScore))?Number(aiScore):null,
+    feedback:feedback||'Chưa có nhận xét từ AI.',
+    referenceAnswer:''
+  });
+};
+
 function practiceScopeDescription(scope,lid,from,to){
   if(scope==='lesson'){const l=LESSONS.find(x=>x.id===lid);return `Đang chọn: ${l?l.title:'bài hiện tại'}.`;}
   if(scope==='range')return `Đang chọn: ${from||'—'} đến ${to||'—'}.`;
@@ -1923,12 +1935,26 @@ function viewTeacher(screen){
     </aside>
     <main class="tc-main">
       <div class="tc-top"><div><h2 id="tc-title">…</h2><p class="muted" id="tc-sub" style="margin:2px 0 0;font-size:.9rem"></p></div><span class="tc-ctx">Lớp ${esc(STATE.codeShort||STATE.code)}</span></div>
+      <div id="tc-teacher-notices" aria-live="polite"></div>
       <div id="panel"><p class="muted">Đang tải…</p></div>
     </main></div>`);
   root.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>viewTeacher(b.dataset.s));
   $('#tc-out').onclick=doLogout;
   tcRoute(screen);
-  clsRef(STATE.code).collection('manualGrading').get().then(snap=>{const n=snap.docs.filter(d=>['pending','in_review'].includes(d.data().status)).length;const nav=root.querySelector('[data-s=\"manualQueue\"]');if(nav){const old=nav.querySelector('.tc-pending-count');if(old)old.remove();if(n){const badge=document.createElement('b');badge.className='tc-pending-count';badge.textContent=n;nav.appendChild(badge);}}}).catch(()=>{});
+  clsRef(STATE.code).collection('manualGrading').get().then(snap=>{const n=snap.docs.filter(d=>['pending','in_review'].includes(d.data().status)).length;const nav=root.querySelector('[data-s=\"manualQueue\"]');if(nav){const old=nav.querySelector('.tc-pending-count');if(old)old.remove();if(n){const badge=document.createElement('b');badge.className='tc-pending-count';badge.textContent=n;nav.appendChild(badge);}}}).catch(e=>console.warn('Không tải được số bài chờ chấm',e));
+  tcLoadTeacherNotifications();
+}
+async function tcLoadTeacherNotifications(){
+  const host=$('#tc-teacher-notices');if(!host||!STATE.code)return;
+  try{
+    const snap=await clsRef(STATE.code).collection('teacherNotifications').where('read','==',false).get();
+    const notices=snap.docs.map(d=>({id:d.id,...d.data()})).filter(n=>n.type==='manual_grading_request').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    if(!notices.length)return;
+    host.innerHTML=`<section class="xy-teacher-card" style="margin:0 0 14px;border:1px solid #f4d58a;background:#fffaf0"><div class="spread"><div><b>🔔 Có ${notices.length} thông báo bài cần chấm</b><p class="muted" style="margin:4px 0 0">${notices.slice(0,3).map(n=>esc(n.message||n.title||'Học viên gửi yêu cầu chấm bài')).join('<br>')}</p></div><button type="button" class="btn sm" id="tc-open-manual-notices">Mở bài chờ chấm</button></div></section>`;
+    toast(`🔔 Bạn có ${notices.length} yêu cầu chấm bài mới`);
+    const btn=$('#tc-open-manual-notices');if(btn)btn.onclick=()=>viewTeacher('manualQueue');
+    await Promise.all(notices.map(n=>clsRef(STATE.code).collection('teacherNotifications').doc(n.id).update({read:true,readAt:Date.now(),readBy:auth.currentUser.uid}).catch(e=>console.warn('Không đánh dấu được thông báo đã đọc',e))));
+  }catch(e){console.warn('Không tải được thông báo giáo viên',e);}
 }
 function tcRoute(s){
   const meta={overview:['Bảng điều khiển giáo viên','Theo dõi & đánh giá quá trình học từ vựng của học viên'],assignments:['Giao bài luyện tập','Phân biệt nhiệm vụ bắt buộc và bài tự luyện'],manualQueue:['Bài chờ chấm','Các yêu cầu chấm thủ công từ học viên'],practiceReports:['Báo cáo luyện tập','Theo dõi lượt làm, điểm số và tiến độ theo học viên'],classes:['Quản lý lớp học','Danh sách lớp, lịch học & tài liệu'],students:['Học viên','Danh sách & hồ sơ từng học viên'],vocab:['Phân tích từ vựng','Tình trạng từ vựng của cả lớp'],convo:['Lịch sử hội thoại AI','Transcript & phân tích các buổi luyện nói'],report:['Báo cáo buổi học','Tổng kết từng buổi Live'],tests:['Kiểm tra & đánh giá','Bài kiểm tra & ngân hàng câu hỏi'],progress:['Phân tích tiến bộ','Xu hướng kết quả theo thời gian'],settings:['Cài đặt','Thông tin lớp học']};
