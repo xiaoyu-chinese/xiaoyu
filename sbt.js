@@ -1407,7 +1407,8 @@ function sbtResult(u, r){
   h+=`<div class="card"><h3>✍️ Đặt câu (AI chấm)</h3><div id="zjbox">${r.zj.map(z=>`
       <div class="zjr" id="zjr${z.n}"><div class="zjq">Câu ${z.n} · từ <b>${esc(z.word)}</b></div>
       <div class="zjtext">${z.text?esc(z.text):'<span class="muted">(bỏ trống)</span>'}</div>
-      <div class="zjfb muted" id="zjfb${z.n}">${z.text?'⏳ Đang chờ AI chấm…':'—'}</div></div>`).join('')}</div>
+      <div class="zjfb muted" id="zjfb${z.n}">${z.text?'⏳ Đang chờ AI chấm…':'—'}</div>
+      ${z.text?`<button type="button" class="btn btn-light sm zj-manual-request" data-zj-manual="${z.n}" style="margin-top:8px">📝 Nhờ giáo viên chấm</button>`:''}</div>`).join('')}</div>
       <p class="muted" id="zjnote" style="font-size:12px"></p></div>`;
 
   h+=`<div class="card center"><button class="btn block" id="retry">🔁 Làm lại bài này</button>
@@ -1416,6 +1417,24 @@ function sbtResult(u, r){
   $('#togscript').onclick=()=>{const b=$('#scriptbox');b.hidden=!b.hidden;$('#togscript').textContent=b.hidden?'Xem script':'Ẩn script';};
   $('#retry').onclick=()=>sbtIntro(r.unit);
   $('#list').onclick=()=>sbtList();
+  document.querySelectorAll('[data-zj-manual]').forEach(btn=>{
+    btn.onclick=async()=>{
+      const z=r.zj.find(item=>String(item.n)===btn.dataset.zjManual);
+      if(!z||!z.text)return;
+      if(typeof window.XYRequestSbtManualGrade!=='function'){
+        toast('Chức năng gửi yêu cầu chấm chưa sẵn sàng. Hãy tải lại trang.');return;
+      }
+      btn.disabled=true;
+      const oldText=btn.textContent;btn.textContent='Đang gửi…';
+      const requestId=await window.XYRequestSbtManualGrade({
+        unit:r.unit,questionNumber:z.n,word:z.word,scene:z.scene,answer:z.text,
+        aiScore:z.aiScore==null?null:Math.round(Number(z.aiScore)*10),
+        feedback:z.aiFeedback||'AI chưa trả về nhận xét.'
+      });
+      if(requestId){btn.textContent='✓ Đã gửi yêu cầu';btn.classList.add('is-requested');btn.disabled=true;}
+      else{btn.disabled=false;btn.textContent=oldText;}
+    };
+  });
 }
 
 /* ---------------- AI CHẤM 造句 ---------------- */
