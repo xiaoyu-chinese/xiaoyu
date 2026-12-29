@@ -1214,29 +1214,73 @@ async function pageSBT(){ return sbtList(); }
 async function sbtList(){
   shell(`<div class="card center muted">Đang tải…</div>`);
   let attempts=[];
-  try{ attempts=(await sbtCol().orderBy('createdAt','asc').get()).docs.map(d=>({id:d.id,...d.data()})); }catch(e){}
+  try{ attempts=(await sbtCol().orderBy('createdAt','asc').get()).docs.map(d=>({id:d.id,...d.data()})); }catch(e){
+    try{ attempts=(await sbtCol().get()).docs.map(d=>({id:d.id,...d.data()})); }catch(err){ console.warn('Không tải được lịch sử SBT',err); }
+  }
+  attempts.sort((a,b)=>(Number(a.createdAt||a.endedAt||0)-Number(b.createdAt||b.endedAt||0)));
   const byUnit={}; attempts.forEach(a=>{(byUnit[a.unit]=byUnit[a.unit]||[]).push(a);});
   const cards=SBT_UNITS.map(u=>u.id).map(n=>{
     const u=sbtUnit(n); const ready=u&&u.ready;
-    const his=byUnit[n]||[]; const best=his.reduce((m,a)=>Math.max(m,a.score100||0),0);
+    const his=byUnit[n]||[]; const best=his.reduce((m,a)=>Math.max(m,Number(a.score100)||0),0);
     const last=his[his.length-1];
-    return `<button class="sbt-card ${ready?'':'soon'}" data-unit="${n}" ${ready?'':'disabled'}>
-      <div class="sbt-no">Bài ${n}</div>
-      <div class="sbt-ttl">${u?esc(u.titleVi):'Sắp ra mắt'}</div>
-      ${ready?`<div class="sbt-meta">${his.length?`Đã làm ${his.length} lần · cao nhất <b>${best}</b>/100`:'Chưa làm'}</div>`
-             :`<div class="sbt-meta">🚧 Sắp ra mắt</div>`}
-    </button>`;}).join('');
+    return `<div class="sbt-card ${ready?'':'soon'}">
+      <button type="button" class="sbt-card-main" data-unit="${n}" ${ready?'':'disabled'} style="display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:${ready?'pointer':'not-allowed'}">
+        <div class="sbt-no">Bài ${n}</div>
+        <div class="sbt-ttl">${u?esc(u.titleVi):'Sắp ra mắt'}</div>
+        ${ready?`<div class="sbt-meta">${his.length?`Đã làm ${his.length} lần · cao nhất <b>${best}</b>/100`:'Chưa làm'}</div>`:`<div class="sbt-meta">🚧 Sắp ra mắt</div>`}
+      </button>
+      ${ready&&last?`<button type="button" class="btn mini ghost" data-view-attempt="${esc(last.id)}" style="margin-top:10px;width:100%">👁 Xem lại lần gần nhất</button>`:''}
+    </div>`;}).join('');
   // tiến bộ điểm bài 1
   const a1=(byUnit[1]||[]);
   const prog = a1.length>=1 ? `<div class="card"><h3>📈 Tiến bộ điểm – Bài 1</h3>
-      <div class="sbt-prog">${a1.map((a,i)=>`<div class="sbt-bar" title="Lần ${i+1}: ${a.score100}/100"><i style="height:${Math.max(6,a.score100)}%"></i><span>${a.score100}</span><em>L${i+1}</em></div>`).join('')}</div>
-      <p class="muted" style="margin-top:8px">${a1.length>=2?(a1[a1.length-1].score100>=a1[0].score100?'Bạn đang tiến bộ, cố lên! 🚀':'Lần này hơi xuống, ôn lại rồi thử tiếp nhé 💪'):'Làm thêm vài lần để xem đường tiến bộ nha.'}</p></div>` : '';
+      <div class="sbt-prog">${a1.map((a,i)=>`<div class="sbt-bar" title="Lần ${i+1}: ${a.score100}/100"><i style="height:${Math.max(6,Number(a.score100)||0)}%"></i><span>${a.score100}</span><em>L${i+1}</em></div>`).join('')}</div>
+      <p class="muted" style="margin-top:8px">${a1.length>=2?(Number(a1[a1.length-1].score100)>=Number(a1[0].score100)?'Bạn đang tiến bộ, cố lên! 🚀':'Lần này hơi xuống, ôn lại rồi thử tiếp nhé 💪'):'Làm thêm vài lần để xem đường tiến bộ nha.'}</p></div>` : '';
   shell(`<div class="card"><h2>📝 Bài tập – 模拟测练</h2>
       <p class="muted" style="margin-top:6px">Mỗi bài gồm Nghe (10) · Đọc (14) · Viết chữ (3) · Đặt câu (3). Làm hết rồi bấm <b>Nộp bài</b> để chấm.</p>
       <div class="sbt-grid" style="margin-top:14px">${cards}</div>
     </div>${prog}`);
   root.querySelectorAll('[data-unit]:not([disabled])').forEach(b=>b.onclick=()=>sbtIntro(+b.dataset.unit));
+  root.querySelectorAll('[data-view-attempt]').forEach(b=>b.onclick=()=>{
+    const a=attempts.find(x=>x.id===b.dataset.viewAttempt);
+    if(a) sbtReplayAttempt(a); else toast('Không tìm thấy lượt làm bài này.');
+  });
 }
+
+/* Mở lại đầy đủ lượt làm SBT gần nhất đã lưu */
+function sbtReplayAttempt(a){
+  const u=sbtUnit(Number(a.unit)); if(!u) return toast('Không tìm thấy đề bài tương ứng.');
+  const saved=Array.isArray(a.answers)?a.answers:[];
+  const byN={}; saved.forEach(x=>{byN[Number(x.n)] = x;});
+  const obj=[];
+  const add=(items,skill,type)=>items.forEach(it=>{
+    const old=byN[Number(it.n)]||{};
+    const got=old.got==null?'':String(old.got);
+    const ans=old.ans??it.ans;
+    obj.push({n:it.n,ans,got,ok:old.ok!=null?!!old.ok:!!got&&got.replace(/\s/g,'')===String(ans).replace(/\s/g,''),skill,type});
+  });
+  add(u.listening.part1.items,'listening','nghe-tranh');
+  add(u.listening.part2.items,'listening','nghe-hộithoại');
+  add(u.listening.part3.items,'listening','nghe-đoạn');
+  add(u.reading.part1.items,'reading','đọc-nối');
+  add(u.reading.part2.items,'reading','đọc-điềntừ');
+  add(u.reading.part3.items,'reading','đọc-hiểu');
+  add(u.writing.part1.items,'writing','viết-chữ');
+  const sceneByN={}; u.writing.part2.items.forEach(it=>sceneByN[it.n]=it.scene);
+  const zj=(Array.isArray(a.zaoju)?a.zaoju:[]).map(z=>({...z,scene:z.scene||sceneByN[z.n]}));
+  const per=a.perSkill||{listening:{c:0,t:0},reading:{c:0,t:0},writing:{c:0,t:0}};
+  const r={unit:Number(a.unit),attemptId:a.id,startedAt:Number(a.startedAt)||Number(a.createdAt)||Date.now(),endedAt:Number(a.endedAt)||Number(a.createdAt)||Date.now(),dur:Number(a.dur)||0,correct:Number(a.correct)||obj.filter(x=>x.ok).length,blank:Number(a.blank)||obj.filter(x=>!x.got).length,total:Number(a.total)||obj.length,score100:Number(a.score100)||0,per,perType:a.perType||{},obj,zj};
+  sbtResult(u,r,{replay:true});
+}
+
+window.XYOpenSbtAttempt = async function(attemptId){
+  try{
+    const snap=await sbtCol().doc(String(attemptId)).get();
+    if(!snap.exists){toast('Không tìm thấy lượt làm SBT này.');return false;}
+    sbtReplayAttempt({id:snap.id,...snap.data()});
+    return true;
+  }catch(e){console.warn('Không mở được lượt SBT từ thông báo',e);toast('Không mở được bài SBT. Vui lòng thử lại.');return false;}
+};
 
 /* ---------------- MÀN GIỚI THIỆU / BẮT ĐẦU ---------------- */
 function sbtIntro(id){
@@ -1347,32 +1391,34 @@ async function sbtSubmit(id){
   SBT_RUN.result={unit:id,startedAt:SBT_RUN.startedAt,endedAt,dur,correct,blank,total:obj.length,score100,per,perType,obj,zj};
   sbtResult(u, SBT_RUN.result);
   // lưu Firestore (không chờ)
-  saveSbtAttempt(SBT_RUN.result).catch(e=>console.warn(e));
-  // AI chấm 造句 (nếu đã cấu hình)
-  gradeZaoju(id, zj);
+  const savedAttempt = saveSbtAttempt(SBT_RUN.result).catch(e=>{console.warn(e);return null;});
+  SBT_RUN.savedAttemptPromise=savedAttempt;
+  // AI chấm 造句 (nếu đã cấu hình); kết quả AI cũng được lưu để xem lại sau này.
+  gradeZaoju(id, zj, savedAttempt);
 }
 
 async function saveSbtAttempt(r){
-  if(!FB_OK||!STATE.sid) return;
+  if(!FB_OK||!STATE.sid) return null;
   let no=1; try{no=(await sbtCol().get()).size+1;}catch(e){}
-  await sbtCol().add({
-    unit:r.unit, attemptNo:no, createdAt:now(),
+  const ref=await sbtCol().add({
+    unit:r.unit, attemptNo:no, createdAt:now(), uid:STATE.sid,
     startedAt:r.startedAt, endedAt:r.endedAt, dur:r.dur,
     score100:r.score100, correct:r.correct, blank:r.blank, total:r.total,
     perSkill:r.per, perType:r.perType,
-    answers:r.obj.map(o=>({n:o.n,ans:o.ans,got:o.got,ok:o.ok})),
-    zaoju:r.zj.map(z=>({n:z.n,word:z.word,text:z.text})),
+    answers:r.obj.map(o=>({n:o.n,ans:o.ans,got:o.got,ok:o.ok,skill:o.skill,type:o.type})),
+    zaoju:r.zj.map(z=>({n:z.n,word:z.word,text:z.text,scene:z.scene,aiScore:z.aiScore??null,aiCorrect:z.aiCorrect??null,aiFeedback:z.aiFeedback??''})),
     studentName:(ME&&ME.name)||'', overtime:r.dur>5400
   });
+  return ref;
 }
 
-function sbtResult(u, r){
+function sbtResult(u, r, options={}){
   const hhmm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
   const pct=(o)=>o.t?Math.round(o.c/o.t*100):0;
   const over = r.dur>5400;
   let h=`<div class="card center">
     <div class="big">${r.score100>=80?'🎉':r.score100>=50?'👍':'💪'}</div>
-    <h2>Kết quả Bài ${r.unit}</h2>
+    <h2>${options.replay?`Xem lại lần làm gần nhất · Bài ${r.unit}`:`Kết quả Bài ${r.unit}`}</h2>
     <div class="sbt-score">${r.score100}<span>/100</span></div>
     <p class="muted">Đúng ${r.correct}/${r.total} câu khách quan · bỏ trống ${r.blank}</p>
     <div class="grid cols3" style="margin-top:12px">
@@ -1408,7 +1454,8 @@ function sbtResult(u, r){
       <div class="zjr" id="zjr${z.n}"><div class="zjq">Câu ${z.n} · từ <b>${esc(z.word)}</b></div>
       <div class="zjtext">${z.text?esc(z.text):'<span class="muted">(bỏ trống)</span>'}</div>
       <div class="zjfb muted" id="zjfb${z.n}">${z.text?'⏳ Đang chờ AI chấm…':'—'}</div>
-      ${z.text?`<button type="button" class="btn btn-light sm zj-manual-request" data-zj-manual="${z.n}" style="margin-top:8px">📝 Nhờ giáo viên chấm</button>`:''}</div>`).join('')}</div>
+      ${z.teacherScore!=null?`<div class="soft" style="margin-top:8px;padding:10px"><b>✓ Giáo viên đã chấm: ${esc(z.teacherScore)}/100</b><p style="margin:5px 0 0">${esc(z.teacherComment||'')}</p></div>`:''}
+      ${z.text&&z.teacherScore==null?`<button type="button" class="btn btn-light sm zj-manual-request" data-zj-manual="${z.n}" style="margin-top:8px">📝 Nhờ giáo viên chấm</button>`:''}</div>`).join('')}</div>
       <p class="muted" id="zjnote" style="font-size:12px"></p></div>`;
 
   h+=`<div class="card center"><button class="btn block" id="retry">🔁 Làm lại bài này</button>
@@ -1426,10 +1473,11 @@ function sbtResult(u, r){
       }
       btn.disabled=true;
       const oldText=btn.textContent;btn.textContent='Đang gửi…';
+      const savedRef=SBT_RUN.savedAttemptPromise?await SBT_RUN.savedAttemptPromise.catch(()=>null):null;
       const requestId=await window.XYRequestSbtManualGrade({
         unit:r.unit,questionNumber:z.n,word:z.word,scene:z.scene,answer:z.text,
         aiScore:z.aiScore==null?null:Math.round(Number(z.aiScore)*10),
-        feedback:z.aiFeedback||'AI chưa trả về nhận xét.'
+        feedback:z.aiFeedback||'AI chưa trả về nhận xét.',attemptDocId:savedRef&&savedRef.id||null
       });
       if(requestId){btn.textContent='✓ Đã gửi yêu cầu';btn.classList.add('is-requested');btn.disabled=true;}
       else{btn.disabled=false;btn.textContent=oldText;}
@@ -1438,7 +1486,8 @@ function sbtResult(u, r){
 }
 
 /* ---------------- AI CHẤM 造句 ---------------- */
-async function gradeZaoju(id, zj){
+async function gradeZaoju(id, zj, savedAttemptPromise=null){
+  const savedAttempt = savedAttemptPromise ? await savedAttemptPromise.catch(()=>null) : null;
   const note=document.getElementById('zjnote');
   if(!SBT_CFG.gradeFnUrl){ if(note) note.textContent='⚠️ AI chấm chưa được bật (cần deploy Cloud Function). Hiện câu đặt sẽ do cô chấm tay.';
     zj.forEach(z=>{const el=document.getElementById('zjfb'+z.n); if(el&&z.text) el.textContent='⏳ Chờ cô/AI chấm.';}); return; }
@@ -1449,6 +1498,7 @@ async function gradeZaoju(id, zj){
       const d=await res.json();
       if(el) el.innerHTML=`<b>${d.correct?'✓ Đạt':'✗ Chưa đạt'} (${d.score}/10)</b> — ${esc(d.feedback||'')}`;
       z.aiScore=d.score; z.aiCorrect=d.correct; z.aiFeedback=d.feedback;
+      if(savedAttempt) await savedAttempt.update({zaoju:zj.map(item=>({n:item.n,word:item.word,text:item.text,scene:item.scene,aiScore:item.aiScore??null,aiCorrect:item.aiCorrect??null,aiFeedback:item.aiFeedback??''}))}).catch(e=>console.warn('Không lưu được kết quả AI đặt câu',e));
     }catch(e){ if(el) el.textContent='Lỗi kết nối AI, thử lại sau.'; }
   }
 }
