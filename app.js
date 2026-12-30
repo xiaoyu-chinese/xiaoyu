@@ -695,16 +695,16 @@ function pageClassroom(){
     if(AI_BASE){
       const fb=$('#feedback'); if(fb)fb.innerHTML='<p class="muted" style="font-size:.85rem">⏳ AI đang chấm…</p>';
       try{
-        const r=await fetch(AI_BASE.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q.zh,answer:transcript,targets:tgt.map(w=>w.hanzi)})});
+        const r=await fetch(AI_BASE.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q.zh,answer:transcript,targets:(q.targetWords&&q.targetWords.length?q.targetWords:tgt.map(w=>w.hanzi)),referenceAnswers:q.referenceAnswers||[],type:q.type})});
         const d=await r.json();
-        if(typeof d.score==='number'){ score=Math.max(0,Math.min(10,Math.round(d.score))); correct=!!d.correct; used=!!d.usedTarget; feedback=d.feedback||''; reply=d.reply_zh||feedback; }
+        if(typeof d.score==='number'){ score=Math.max(0,Math.min(10,Math.round(d.score))); correct=!!d.correct; used=!!d.usedTarget; feedback=(d.level?d.level+' · ':'')+(d.feedback||''); reply=d.reply_zh||feedback; }
       }catch(e){}
     }
     if(score===null){ const usedW=tgt.find(w=>transcript.includes(w.hanzi)); used=!!usedW; correct=transcript.trim().length>=2; score=correct?(used?10:7):4; feedback=used?`回答得很好！你使用了「${usedW.hanzi}」，而且表达很自然。`:correct?'很好！下次试着用上目标词语。':'再试一次，说一句完整的话。'; reply=feedback; }
     const box=$('#feedback'); if(box)box.innerHTML=`<div class="soft" style="padding:12px"><div class="muted" style="font-size:.85rem">Bạn nói: ${esc(transcript)}</div><div style="margin-top:6px">✅ ${esc(feedback)}</div><div style="margin-top:6px"><span class="pill jade">⭐ +${score} điểm</span></div></div>`;
     liveSetState(''); liveBadge('⭐ +'+score); setTimeout(()=>liveBadge(''),3200);
     setTimeout(()=>aiSpeak(reply),200);
-    try{ await turnsCol(STATE.code).add({uid:STATE.sid,name:(ME&&ME.name)||'',qIndex:room.curIndex,qzh:q.zh,transcript,score,correct,usedTarget:used,feedback,at:now()}); }catch(e){}
+    try{ await turnsCol(STATE.code).add({uid:STATE.sid,name:(ME&&ME.name)||'',qIndex:room.curIndex,qzh:q.zh,qType:q.type||'qa',referenceAnswers:q.referenceAnswers||[],transcript,score,correct,usedTarget:used,feedback,level:(feedback.split(' · ')[0]||''),at:now()}); }catch(e){}
     try{ await partsCol(STATE.code).doc(STATE.sid).update({state:'answered',answered:firebase.firestore.FieldValue.increment(1)}); }catch(e){}
   }
   STATE._liveUnsub.push(liveRef(STATE.code).onSnapshot(d=>{
@@ -2632,38 +2632,30 @@ function fmtClock(sec){ sec=Math.max(0,Math.floor(sec)); const h=Math.floor(sec/
 function liveSetup(){
   ensureLiveCss();
   const lessons=(typeof LESSONS!=='undefined'?LESSONS:[]);
-  let lid=(lessons[0]&&lessons[0].id)||'';
-  const autoQ=les=>{ const tgt=((les&&les.words)||[]).slice(0,4); const qs=[]; tgt.forEach(w=>qs.push(`请用「${w.hanzi}」说一句话。`)); qs.push('你周末打算做什么？'); return qs; };
+  let lid=(lessons[0]&&lessons[0].id)||'', mode='scene', selected=[];
   function draw(){
-    const les=lessons.find(l=>l.id===lid)||lessons[0]||{words:[]};
-    const tgt=(les.words||[]).slice(0,6);
-    render(`<div class="wrap" style="max-width:720px"><div class="card">
-      <div class="spread"><h2 style="margin:0">🎥 Mở phòng Live</h2><button class="linklike" id="bk">← Quay lại</button></div>
-      <p class="muted">Chọn bài, kiểm tra từ mục tiêu & câu hỏi rồi mở phòng — học sinh sẽ thấy ngay.</p>
-      <div class="field ico" style="margin-top:8px"><label>Bài học</label><span class="ic">📘</span><select id="les">${lessons.map(l=>`<option value="${l.id}" ${l.id===lid?'selected':''}>${esc(l.title)}</option>`).join('')}</select></div>
-      <p style="margin:10px 0 4px"><b>Từ vựng mục tiêu</b></p>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">${tgt.map(w=>`<span class="pill">${esc(w.hanzi)} <small class="muted">${esc(w.pinyin)}</small></span>`).join('')||'<span class="muted">—</span>'}</div>
-      <p style="margin:12px 0 4px"><b>Câu hỏi của buổi</b> <small class="muted">(mỗi dòng 1 câu · câu có <b>___</b> là dạng điền từ (học sinh gõ), còn lại là dạng nói (bắt buộc trả lời bằng giọng))</small></p>
-      <textarea id="qs" rows="7" style="width:100%;padding:10px;border:1px solid #e2e8f1;border-radius:9px;font:inherit">${esc(autoQ(les).join('\n'))}</textarea>
-      <button class="btn block" id="open" style="margin-top:14px">▶ Mở phòng Live</button>
-    </div></div>`);
-    $('#bk').onclick=()=>viewTeacher('overview');
-    $('#les').onchange=e=>{lid=e.target.value;draw();};
-    $('#open').onclick=async()=>{
-      const les2=lessons.find(l=>l.id===lid)||{words:[]};
-      const tgt2=(les2.words||[]).slice(0,6).map(w=>({hanzi:w.hanzi,pinyin:w.pinyin,vi:w.vi}));
-      const questions=($('#qs').value||'').split('\n').map(s=>s.trim()).filter(Boolean).map(zh=>({zh,type:(zh.includes('___')||zh.includes('＿'))?'fill':'speak'}));
-      if(!questions.length) return toast('Cần ít nhất 1 câu hỏi');
-      const btn=$('#open'); btn.disabled=true; btn.textContent='Đang mở…';
-      try{
-        try{ const ps=await partsCol(STATE.code).get(); if(!ps.empty){const b=db.batch();ps.docs.forEach(d=>b.delete(d.ref));await b.commit();} }catch(e){}
-        try{ const ts=await turnsCol(STATE.code).get(); if(!ts.empty){const b=db.batch();ts.docs.forEach(d=>b.delete(d.ref));await b.commit();} }catch(e){}
-        await liveRef(STATE.code).set({status:'open',lessonTitle:les2.title||'',greeting:'大家好！准备好了吗？我们开始练习吧。',questions,targetWords:tgt2,phaseIndex:1,curIndex:0,startedAt:now(),endedAt:null,teacherName:(STATE.me&&STATE.me.name)||''});
-        toast('Đã mở phòng Live 🎉'); liveTeacherConsole();
-      }catch(e){ btn.disabled=false; btn.textContent='▶ Mở phòng Live'; toast(authErr(e)); }
-    };
-  }
-  draw();
+    const les=lessons.find(l=>l.id===lid)||lessons[0]||{words:[]}, words=les.words||[];
+    if(!selected.length) selected=words.slice(0,6).map(w=>w.hanzi);
+    const sample=mode==='scene'?'坐飞机的时候要带，没有它不能上飞机。|护照\n东西找不到了，我们说这个东西……了。|丢了 / 不见了\n在机场有问题的时候，可以去这儿问一问。|服务台':'你的头发长还是短？|我的头发比较短。\n东西不见了的时候，你应该去哪儿？|我应该去服务台问一问。';
+    render(`<div class="wrap" style="max-width:820px"><div class="card"><div class="spread"><h2 style="margin:0">🎥 Chuẩn bị phòng Live</h2><button class="linklike" id="bk">← Quay lại</button></div><p class="muted">Chọn dạng luyện nói, thiết lập câu hỏi và đáp án trước khi mở phòng.</p>
+      <div class="field" style="margin-top:12px"><label>Bài học</label><select id="les">${lessons.map(l=>`<option value="${l.id}" ${l.id===lid?'selected':''}>${esc(l.title)}</option>`).join('')}</select></div>
+      <div style="margin-top:14px"><b>1. Dạng bài luyện tập</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
+      <button type="button" data-mode="scene" class="soft" style="padding:14px;text-align:left;border:2px solid ${mode==='scene'?'#2498d5':'#dce8f2'};border-radius:12px"><b>🎧 Dạng 1 · Nghe tình huống – nói từ</b><div class="muted">根据情境描述说出词语</div><small>25 giây/câu</small></button>
+      <button type="button" data-mode="qa" class="soft" style="padding:14px;text-align:left;border:2px solid ${mode==='qa'?'#2498d5':'#dce8f2'};border-radius:12px"><b>🎤 Dạng 2 · Nghe câu hỏi – trả lời</b><div class="muted">根据问题进行口头回答</div><small>60 giây/câu</small></button></div></div>
+      <div style="margin-top:14px"><b>2. Từ vựng mục tiêu</b><p class="muted">Chọn các từ học sinh cần vận dụng.</p><div style="display:flex;flex-wrap:wrap;gap:7px">${words.map(w=>`<label class="pill" style="cursor:pointer"><input type="checkbox" data-word="${esc(w.hanzi)}" ${selected.includes(w.hanzi)?'checked':''}> ${esc(w.hanzi)} <small>${esc(w.pinyin||'')}</small></label>`).join('')}</div></div>
+      <div style="margin-top:14px"><b>3. Câu hỏi và đáp án tham khảo</b><p class="muted" style="font-size:.84rem">Mỗi dòng: câu hỏi tiếng Trung | đáp án. Dạng 1 nhập từ/cụm từ; Dạng 2 nhập câu trả lời mẫu. Nhiều đáp án cách nhau bằng dấu /.</p><textarea id="qs" rows="7" style="width:100%;padding:12px;border:1px solid #dce5ef;border-radius:10px;font:inherit;line-height:1.7">${esc(sample)}</textarea></div>
+      <div class="soft" style="padding:12px;margin-top:12px"><b>Thiết lập tự động</b><div class="muted">${mode==='scene'?25:60} giây/câu · Gemini TTS đọc câu hỏi · học sinh trả lời bằng micro · AI nhận dạng và đánh giá.</div></div>
+      <button class="btn block" id="open" style="margin-top:14px">▶ Mở phòng Live</button></div></div>`);
+    $('#bk').onclick=()=>viewTeacher('overview'); $('#les').onchange=e=>{lid=e.target.value;selected=[];draw();};
+    root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;draw();});
+    root.querySelectorAll('[data-word]').forEach(c=>c.onchange=()=>{selected=Array.from(root.querySelectorAll('[data-word]:checked')).map(x=>x.dataset.word);});
+    $('#open').onclick=async()=>{const lesson=lessons.find(l=>l.id===lid)||{words:[]};const targetWords=(lesson.words||[]).filter(w=>selected.includes(w.hanzi)).map(w=>({hanzi:w.hanzi,pinyin:w.pinyin,vi:w.vi}));
+      const questions=($('#qs').value||'').split('\n').map(x=>x.trim()).filter(Boolean).map((line,i)=>{const a=line.split('|'),zh=(a.shift()||'').trim(),refs=(a.join('|')||'').split('/').map(x=>x.trim()).filter(Boolean);return{id:'q'+(i+1),zh,type:mode==='scene'?'scene':'qa',referenceAnswers:refs,targetWords:mode==='scene'?refs:targetWords.map(w=>w.hanzi),timeLimit:mode==='scene'?25:60};}).filter(q=>q.zh);
+      if(!targetWords.length)return toast('Hãy chọn ít nhất một từ vựng mục tiêu.');if(!questions.length||questions.some(q=>!q.referenceAnswers.length))return toast('Mỗi câu cần có đáp án tham khảo sau dấu |.');
+      const btn=$('#open');btn.disabled=true;btn.textContent='Đang mở phòng…';try{const ps=await partsCol(STATE.code).get();if(!ps.empty){const b=db.batch();ps.docs.forEach(d=>b.delete(d.ref));await b.commit();}const ts=await turnsCol(STATE.code).get();if(!ts.empty){const b=db.batch();ts.docs.forEach(d=>b.delete(d.ref));await b.commit();}
+        await liveRef(STATE.code).set({status:'open',lessonTitle:lesson.title||'',greeting:'大家好！准备好了吗？我们开始练习吧。',questions,targetWords,mode,phaseIndex:1,curIndex:0,startedAt:now(),endedAt:null,teacherName:(STATE.me&&STATE.me.name)||'',version:2});toast('Đã mở phòng Live 🎉');liveTeacherConsole();
+      }catch(e){btn.disabled=false;btn.textContent='▶ Mở phòng Live';toast(authErr(e));}};
+  } draw();
 }
 function liveTeacherConsole(){
   liveCleanup(); ensureLiveCss(); STATE._liveUnsub=[];
