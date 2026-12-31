@@ -626,24 +626,24 @@ function pageClassroom(){
     shell(`<div class="xcard" style="padding:0;overflow:hidden">
       <div class="live-head"><span><b>🔴 LIVE</b> · ${esc(STATE.codeShort||STATE.code)}</span><span class="muted">${esc(room.lessonTitle||'')}</span></div>
       <div class="live-progress">${LIVE_PHASES.map((p,i)=>`<span class="${i<=room.phaseIndex?'on':''}">${esc(p[0])}</span>`).join('')}</div>
-      <div style="margin:12px">${liveStage('')}<div class="muted" style="text-align:center;margin-top:6px">Câu ${room.curIndex+1}/${total}</div></div>
+      <div style="margin:12px">${liveStage(q.zh,{hideText:true})}<div class="muted" style="text-align:center;margin-top:6px">Câu ${room.curIndex+1}/${total}</div></div>
       <div id="answerbox" style="padding:0 12px 14px"></div>
     </div>`);
     renderAnswer(q);
   }
   function renderAnswer(q){
     const box=$('#answerbox'); if(!box)return;
-    const tools=`<div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap"><button class="btn sm" id="show-question">👁 Hiển thị câu hỏi</button><button class="btn sm" id="again">🔊 Nghe lại</button><button class="btn sm" id="slow">🐢 Nói chậm</button><button class="btn sm" id="dunno">❓ Không hiểu</button></div><div id="feedback" style="margin-top:10px"></div>`;
+    const tools=`<div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap"><button class="btn sm" id="again">🔊 Nghe lại</button><button class="btn sm" id="slow">🐢 Nói chậm</button><button class="btn sm" id="dunno">❓ Hiện câu hỏi</button></div><div id="feedback" style="margin-top:10px"></div>`;
     if(q.type==='fill'){
       box.innerHTML=`${tools}<p class="muted" style="margin-top:8px;font-size:.84rem">✍️ <b>Câu điền từ</b> — gõ từ còn thiếu vào ô dưới:</p><input class="ansbox" id="typed" placeholder="Điền từ tiếng Trung"><button class="btn block" id="sendtyped" style="margin-top:8px">Gửi</button>`;
-      $('#show-question').onclick=()=>{const st=document.getElementById('stage');const bubble=st&&st.querySelector('.live-bubble');if(!bubble)return;const visible=bubble.textContent===q.zh;bubble.textContent=visible?'':q.zh;$('#show-question').textContent=visible?'👁 Hiển thị câu hỏi':'🙈 Ẩn câu hỏi';}; $('#again').onclick=()=>aiSpeak(q.zh); $('#slow').onclick=()=>speakZh(q.zh,0.6); $('#dunno').onclick=showKeyword;
+      $('#again').onclick=()=>aiSpeak(q.zh); $('#slow').onclick=()=>speakZh(q.zh,0.6); $('#dunno').onclick=showKeyword;
       $('#sendtyped').onclick=()=>{ const v=($('#typed').value||'').trim(); if(v)evaluate(q,v); };
       return;
     }
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
     const canSpeak=SR||AI_BASE;
     box.innerHTML=`${tools}${canSpeak?`<button class="btn block coral" id="rec" style="margin-top:10px">🎤 Nhấn để trả lời (nói)</button><p class="muted" style="text-align:center;margin-top:6px;font-size:.8rem">Câu này cần trả lời bằng <b>giọng nói</b>.</p>`:`<p class="muted" style="margin-top:10px;font-size:.84rem;text-align:center">🎤 Câu này cần trả lời bằng <b>giọng nói</b>. Thiết bị hiện không thu được âm — hãy mở bằng <b>Chrome trên máy tính</b> rồi cho phép micro.</p>`}`;
-    $('#show-question').onclick=()=>{const st=document.getElementById('stage');const bubble=st&&st.querySelector('.live-bubble');if(!bubble)return;const visible=bubble.textContent===q.zh;bubble.textContent=visible?'':q.zh;$('#show-question').textContent=visible?'👁 Hiển thị câu hỏi':'🙈 Ẩn câu hỏi';}; $('#again').onclick=()=>aiSpeak(q.zh); $('#slow').onclick=()=>speakZh(q.zh,0.6); $('#dunno').onclick=showKeyword;
+    $('#again').onclick=()=>aiSpeak(q.zh); $('#slow').onclick=()=>speakZh(q.zh,0.6); $('#dunno').onclick=showKeyword;
     const rec=$('#rec'); if(rec)rec.onclick=()=>AI_BASE?aiRecord(q):startRec(q);
   }
   async function aiRecord(q){
@@ -673,7 +673,15 @@ function pageClassroom(){
     const fb0=$('#feedback'); if(fb0)fb0.innerHTML='<p class="muted" style="font-size:.85rem">🔴 Đang ghi âm… nói xong bấm nút lần nữa để gửi.</p>';
     STATE._recTimer=setTimeout(()=>{ try{ if(mr.state==='recording')mr.stop(); }catch(e){} },60000);
   }
-  function showKeyword(){ const b=$('#show-question'); if(b)b.click(); }
+  function showKeyword(){
+    const bubble=document.querySelector('#stage .live-bubble');
+    const btn=$('#dunno');
+    if(!bubble)return;
+    const shown=bubble.dataset.revealed==='1';
+    bubble.style.display=shown?'none':'block';
+    bubble.dataset.revealed=shown?'0':'1';
+    if(btn)btn.textContent=shown?'❓ Hiện câu hỏi':'🙈 Ẩn câu hỏi';
+  }
   function startRec(q){
     const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR)return;
     const rec=new SR(); STATE._rec=rec; rec.lang='zh-CN'; rec.interimResults=false; rec.maxAlternatives=1;
@@ -686,23 +694,18 @@ function pageClassroom(){
     try{ rec.start(); }catch(e){ if(btn){btn.textContent='🎤 Nhấn để trả lời';btn.disabled=false;} }
   }
   async function evaluate(q,transcript){
-    const tgt=(q.requiredWords||[]).map(h=>({hanzi:h}));
+    const tgt=(room.targetWords||[]);
     let used=null,correct=null,score=null,feedback='',reply='';
-    if(q.type==='scene'){
-      const n=x=>String(x||'').replace(/[\s，。！？、,.!?]/g,'').toLowerCase();
-      const hit=(q.referenceAnswers||[]).some(a=>n(transcript).includes(n(a))||n(a).includes(n(transcript)));
-      score=hit?10:0;correct=hit;used=hit;feedback=hit?'Tốt · Bạn đã nói đúng từ/cụm từ cần tìm.':'Cần cải thiện · Câu trả lời chưa khớp với đáp án được chấp nhận.';reply=hit?'回答正确！':'再听一听，试着说出目标词。';
-    }
-    if(AI_BASE&&q.type!=='scene'){
+    if(AI_BASE){
       const fb=$('#feedback'); if(fb)fb.innerHTML='<p class="muted" style="font-size:.85rem">⏳ AI đang chấm…</p>';
       try{
-        const r=await fetch(AI_BASE.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q.zh,answer:transcript,targets:q.requiredWords||[],referenceAnswers:q.referenceAnswers||[],type:q.type})});
+        const r=await fetch(AI_BASE.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q.zh,answer:transcript,targets:(q.targetWords&&q.targetWords.length?q.targetWords:tgt.map(w=>w.hanzi)),referenceAnswers:q.referenceAnswers||[],type:q.type})});
         const d=await r.json();
         if(typeof d.score==='number'){ score=Math.max(0,Math.min(10,Math.round(d.score))); correct=!!d.correct; used=!!d.usedTarget; feedback=(d.level?d.level+' · ':'')+(d.feedback||''); reply=d.reply_zh||feedback; }
       }catch(e){}
     }
-    if(score===null){ const required=(q.requiredWords||[]);const hasRequired=!required.length||required.every(w=>transcript.includes(w));used=hasRequired;correct=transcript.trim().length>=2&&hasRequired;score=correct?7:4;feedback=correct?'Tương đối tốt · Câu trả lời đã đáp ứng yêu cầu cơ bản.':'Cần cải thiện · Hãy trả lời đầy đủ và sử dụng đúng từ được yêu cầu.';reply=feedback; }
-    const box=$('#feedback'); if(box)box.innerHTML=`<div class="soft" style="padding:12px"><div class="muted" style="font-size:.85rem">Bạn nói: ${esc(transcript)}</div><div style="margin-top:6px">✅ ${esc(feedback)}</div><div style="margin-top:6px"><span class="pill jade">⭐ +${score} điểm</span></div></div>`;
+    if(score===null){ const usedW=tgt.find(w=>transcript.includes(w.hanzi)); used=!!usedW; correct=transcript.trim().length>=2; score=correct?(used?10:7):4; feedback=used?`回答得很好！你使用了「${usedW.hanzi}」，而且表达很自然。`:correct?'很好！下次试着用上目标词语。':'再试一次，说一句完整的话。'; reply=feedback; }
+    const box=$('#feedback'); if(box)box.innerHTML=`<div class="soft" style="padding:12px"><div style="font-weight:800;margin-bottom:6px">📝 AI nhận diện bạn đã nói:</div><div style="font-size:1.15rem;font-weight:700">${esc(transcript)}</div><div class="muted" style="font-size:.85rem;margin-top:6px">Kết quả đánh giá</div><div style="margin-top:6px">✅ ${esc(feedback)}</div><div style="margin-top:6px"><span class="pill jade">⭐ +${score} điểm</span></div></div>`;
     liveSetState(''); liveBadge('⭐ +'+score); setTimeout(()=>liveBadge(''),3200);
     setTimeout(()=>aiSpeak(reply),200);
     try{ await turnsCol(STATE.code).add({uid:STATE.sid,name:(ME&&ME.name)||'',qIndex:room.curIndex,qzh:q.zh,qType:q.type||'qa',referenceAnswers:q.referenceAnswers||[],transcript,score,correct,usedTarget:used,feedback,level:(feedback.split(' · ')[0]||''),at:now()}); }catch(e){}
@@ -2595,7 +2598,7 @@ function liveStage(qzh,opts){ opts=opts||{};
   return `<div class="live-stage" id="stage">
     <div class="live-sign">${esc(opts.sign||'XiaoYu Class')}</div>
     <div class="live-badge" id="livebadge"></div>
-    <div class="live-bubble">${esc(qzh||'…')}</div>
+    <div class="live-bubble" ${opts.hideText?'style="display:none" data-revealed="0"':''}>${esc(qzh||'…')}</div>
     <div class="live-ring spk">🔊</div>
     <div class="live-ring rec">🎤</div>
     <img class="live-mascot" src="live-teacher.png?v=2" alt="">
@@ -2630,72 +2633,33 @@ function aiSpeak(text,rate){
     .catch(()=>speakZh(text,rate));
 }
 function fmtClock(sec){ sec=Math.max(0,Math.floor(sec)); const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60; const p=n=>String(n).padStart(2,'0'); return (h?p(h)+':':'')+p(m)+':'+p(s); }
-async function liveLoadScript(src, test){
-  if(test()) return;
-  await new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=src;el.onload=resolve;el.onerror=()=>reject(new Error('Không tải được thư viện đọc file'));document.head.appendChild(el);});
-}
-async function liveReadUpload(file){
-  const ext=(file.name.split('.').pop()||'').toLowerCase();
-  if(ext==='txt'||ext==='csv') return await file.text();
-  if(ext==='docx'){
-    await liveLoadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js',()=>!!window.mammoth);
-    const ab=await file.arrayBuffer(); const out=await window.mammoth.extractRawText({arrayBuffer:ab}); return out.value||'';
-  }
-  if(ext==='pdf'){
-    await liveLoadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',()=>!!window.pdfjsLib);
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    const pdf=await window.pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise; let out='';
-    for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i);const c=await page.getTextContent();out+=c.items.map(x=>x.str).join(' ')+'\n';}
-    return out;
-  }
-  throw new Error('Định dạng chưa hỗ trợ. Hãy dùng DOCX, PDF có text, TXT hoặc CSV.');
-}
 function liveSetup(){
   ensureLiveCss();
   const lessons=(typeof LESSONS!=='undefined'?LESSONS:[]);
-  let lid=(lessons[0]&&lessons[0].id)||'', questions=[], importText='', fileName='';
-  const escv=x=>esc(String(x??''));
-  function renderQuestions(){
-    const list=$('#live-import-preview'); if(!list)return;
-    list.innerHTML=questions.length?questions.map((q,i)=>`<div class="soft" style="padding:12px;margin:8px 0"><div class="spread"><b>Câu ${i+1}</b><select data-qtype="${i}" class="ansbox" style="max-width:220px"><option value="scene" ${q.type==='scene'?'selected':''}>Dạng 1 · Nghe tình huống – nói từ</option><option value="qa" ${q.type==='qa'?'selected':''}>Dạng 2 · Nghe câu hỏi – trả lời</option></select></div><label style="display:block;margin-top:8px">Câu hỏi tiếng Trung</label><textarea data-qzh="${i}" class="ansbox" rows="2" style="width:100%">${escv(q.zh)}</textarea><label style="display:block;margin-top:8px">Đáp án tham khảo (ngăn cách bằng /)</label><input data-qans="${i}" class="ansbox" style="width:100%" value="${escv((q.referenceAnswers||[]).join(' / '))}"><label style="display:block;margin-top:8px">Từ bắt buộc (nếu đề yêu cầu)</label><input data-qtarget="${i}" class="ansbox" style="width:100%" value="${escv((q.requiredWords||[]).join(' / '))}" placeholder="Ví dụ: 以为"><button class="linklike" data-qdel="${i}" style="margin-top:7px;color:#c44">Xóa câu này</button></div>`).join(''):'<p class="muted">Chưa có câu hỏi. Tải file lên hoặc nhập thủ công rồi bấm phân tích.</p>';
-    list.querySelectorAll('[data-qtype]').forEach(e=>e.onchange=()=>questions[+e.dataset.qtype].type=e.value);
-    list.querySelectorAll('[data-qzh]').forEach(e=>e.onchange=()=>questions[+e.dataset.qzh].zh=e.value.trim());
-    list.querySelectorAll('[data-qans]').forEach(e=>e.onchange=()=>questions[+e.dataset.qans].referenceAnswers=e.value.split('/').map(x=>x.trim()).filter(Boolean));
-    list.querySelectorAll('[data-qtarget]').forEach(e=>e.onchange=()=>questions[+e.dataset.qtarget].requiredWords=e.value.split('/').map(x=>x.trim()).filter(Boolean));
-    list.querySelectorAll('[data-qdel]').forEach(e=>e.onclick=()=>{questions.splice(+e.dataset.qdel,1);renderQuestions();});
-  }
-  render(`<div class="wrap" style="max-width:900px"><div class="card"><div class="spread"><h2 style="margin:0">🎥 Chuẩn bị phòng Live</h2><button class="linklike" id="bk">← Quay lại</button></div><p class="muted">Tải tài liệu hoặc nhập câu hỏi. AI sẽ phân loại từng câu và trích xuất đáp án để giáo viên kiểm tra trước khi mở phòng.</p>
-    <div class="field" style="margin-top:14px"><label>Bài học</label><select id="les">${lessons.map(l=>`<option value="${escv(l.id)}" ${l.id===lid?'selected':''}>${escv(l.title)}</option>`).join('')}</select></div>
-    <section style="margin-top:18px"><b>1. Tải file câu hỏi lên</b><p class="muted" style="font-size:.85rem">Hỗ trợ DOCX, PDF có văn bản, TXT và CSV. File scan/ảnh chưa hỗ trợ ở phiên bản này.</p><label class="soft" style="display:flex;align-items:center;gap:12px;padding:18px;border:1.5px dashed #9fc9e9;cursor:pointer;border-radius:14px"><span style="font-size:1.8rem">📤</span><span><b>Chọn file từ máy tính</b><small class="muted" style="display:block">Hoặc kéo thả file vào vùng này</small><small id="live-file-name" class="muted">Chưa chọn file</small></span><input id="live-file" type="file" accept=".docx,.pdf,.txt,.csv" style="display:none"></label></section>
-    <div style="text-align:center;margin:15px 0;color:#91a4b5;font-size:.8rem;font-weight:700">HOẶC NHẬP THỦ CÔNG</div>
-    <section><label for="live-raw"><b>2. Nội dung câu hỏi</b></label><p class="muted" style="font-size:.84rem">Có thể nhập câu hỏi kèm đáp án theo dòng: câu hỏi | đáp án. Nếu chưa có đáp án, AI sẽ để trống để giáo viên bổ sung.</p><textarea id="live-raw" rows="7" class="ansbox" style="width:100%;line-height:1.7" placeholder="坐飞机的时候要带，没有它不能上飞机。|护照&#10;请用「以为」说一句话。&#10;你周末打算做什么？|我打算在家休息。">${escv(importText)}</textarea><button class="btn block" id="live-analyze" style="margin-top:10px">✨ AI phân loại câu hỏi và đáp án</button></section>
-    <section style="margin-top:18px"><div class="spread"><b>3. Kiểm tra và chỉnh sửa kết quả AI</b><span class="pill" id="live-qcount">0 câu</span></div><div id="live-import-preview"></div><button class="btn btn-light" id="live-add" style="margin-top:8px">＋ Thêm câu thủ công</button></section>
-    <div class="soft" style="padding:13px;margin-top:16px"><b>Thiết lập tự động</b><p class="muted" style="margin:5px 0 0">Dạng 1: 25 giây/câu · Dạng 2: 60 giây/câu. Gemini TTS đọc câu hỏi, học sinh trả lời bằng micro. Học sinh có thể bấm “Hiển thị câu hỏi” nếu không nghe rõ.</p></div>
-    <button class="btn block" id="open" style="margin-top:14px" disabled>▶ Mở phòng Live</button></div></div>`);
-  $('#bk').onclick=()=>viewTeacher('overview');
-  $('#les').onchange=e=>lid=e.target.value;
-  $('#live-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#live-file-name').textContent=f.name;fileName=f.name;try{const txt=await liveReadUpload(f);$('#live-raw').value=txt;toast('Đã đọc nội dung file. Bấm AI phân loại để tiếp tục.');}catch(err){toast(err.message||'Không đọc được file');}};
-  const drop=root.querySelector('label[for="live-file"]');
-  const panel=$('#live-file')?.parentElement;
-  if(panel){panel.ondragover=e=>{e.preventDefault();panel.style.background='#eaf6ff';};panel.ondragleave=()=>panel.style.background='';panel.ondrop=async e=>{e.preventDefault();panel.style.background='';const f=e.dataTransfer.files[0];if(!f)return;$('#live-file').files=e.dataTransfer.files;$('#live-file').dispatchEvent(new Event('change'));};}
-  $('#live-analyze').onclick=async()=>{
-    const raw=$('#live-raw').value.trim();if(!raw)return toast('Hãy tải file hoặc nhập nội dung câu hỏi.');
-    const b=$('#live-analyze');b.disabled=true;b.textContent='AI đang đọc và phân loại…';
-    try{const r=await fetch(AI_BASE.replace(/\/$/,'')+'/live-import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:raw})});const d=await r.json();if(!r.ok)throw new Error(d.error||'AI phân tích thất bại');questions=(d.questions||[]).map((q,i)=>({id:'q'+(i+1),zh:q.question||q.zh||'',type:q.type==='scene'?'scene':'qa',referenceAnswers:q.referenceAnswers||q.answers||[],requiredWords:q.requiredWords||[],timeLimit:q.type==='scene'?25:60}));if(!questions.length)throw new Error('AI chưa tìm thấy câu hỏi hợp lệ');renderQuestions();$('#live-qcount').textContent=questions.length+' câu';$('#open').disabled=false;toast('AI đã phân loại '+questions.length+' câu. Hãy kiểm tra đáp án trước khi mở phòng.');}catch(err){toast(err.message||'Lỗi phân tích file');}finally{b.disabled=false;b.textContent='✨ AI phân loại câu hỏi và đáp án';}
-  };
-  $('#live-add').onclick=()=>{questions.push({id:'q'+(questions.length+1),zh:'',type:'qa',referenceAnswers:[],requiredWords:[],timeLimit:60});renderQuestions();$('#live-qcount').textContent=questions.length+' câu';$('#open').disabled=false;};
-  $('#open').onclick=async()=>{
-    questions=questions.map((q,i)=>({...q,id:'q'+(i+1),zh:String(q.zh||'').trim(),referenceAnswers:(q.referenceAnswers||[]).map(String).filter(Boolean),requiredWords:(q.requiredWords||[]).map(String).filter(Boolean),timeLimit:q.type==='scene'?25:60}));
-    if(!questions.length||questions.some(q=>!q.zh))return toast('Mỗi câu hỏi cần có nội dung tiếng Trung.');
-    if(questions.some(q=>!q.referenceAnswers.length))return toast('Hãy bổ sung đáp án tham khảo cho các câu còn thiếu trước khi mở phòng.');
-    const lesson=lessons.find(l=>l.id===lid)||{};const btn=$('#open');btn.disabled=true;btn.textContent='Đang mở phòng…';
-    try{const ps=await partsCol(STATE.code).get();if(!ps.empty){const batch=db.batch();ps.docs.forEach(d=>batch.delete(d.ref));await batch.commit();}const ts=await turnsCol(STATE.code).get();if(!ts.empty){const batch=db.batch();ts.docs.forEach(d=>batch.delete(d.ref));await batch.commit();}
-      await liveRef(STATE.code).set({status:'open',lessonTitle:lesson.title||'',greeting:'大家好！准备好了吗？我们开始练习吧。',questions,phaseIndex:1,curIndex:0,startedAt:now(),endedAt:null,teacherName:(STATE.me&&STATE.me.name)||'',version:3,sourceFile:fileName||null});
-      // Khởi tạo TTS cache trước cho các câu; không chặn việc mở phòng nếu một audio lỗi.
-      Promise.allSettled(questions.map(q=>fetch(AI_BASE.replace(/\/$/,'')+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:q.zh})}))).catch(()=>{});
-      toast('Đã mở phòng Live 🎉');liveTeacherConsole();
-    }catch(e){btn.disabled=false;btn.textContent='▶ Mở phòng Live';toast(authErr(e));}
-  };
+  let lid=(lessons[0]&&lessons[0].id)||'', mode='scene', selected=[];
+  function draw(){
+    const les=lessons.find(l=>l.id===lid)||lessons[0]||{words:[]}, words=les.words||[];
+    if(!selected.length) selected=words.slice(0,6).map(w=>w.hanzi);
+    const sample=mode==='scene'?'坐飞机的时候要带，没有它不能上飞机。|护照\n东西找不到了，我们说这个东西……了。|丢了 / 不见了\n在机场有问题的时候，可以去这儿问一问。|服务台':'你的头发长还是短？|我的头发比较短。\n东西不见了的时候，你应该去哪儿？|我应该去服务台问一问。';
+    render(`<div class="wrap" style="max-width:820px"><div class="card"><div class="spread"><h2 style="margin:0">🎥 Chuẩn bị phòng Live</h2><button class="linklike" id="bk">← Quay lại</button></div><p class="muted">Chọn dạng luyện nói, thiết lập câu hỏi và đáp án trước khi mở phòng.</p>
+      <div class="field" style="margin-top:12px"><label>Bài học</label><select id="les">${lessons.map(l=>`<option value="${l.id}" ${l.id===lid?'selected':''}>${esc(l.title)}</option>`).join('')}</select></div>
+      <div style="margin-top:14px"><b>1. Dạng bài luyện tập</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px">
+      <button type="button" data-mode="scene" class="soft" style="padding:14px;text-align:left;border:2px solid ${mode==='scene'?'#2498d5':'#dce8f2'};border-radius:12px"><b>🎧 Dạng 1 · Nghe tình huống – nói từ</b><div class="muted">根据情境描述说出词语</div><small>25 giây/câu</small></button>
+      <button type="button" data-mode="qa" class="soft" style="padding:14px;text-align:left;border:2px solid ${mode==='qa'?'#2498d5':'#dce8f2'};border-radius:12px"><b>🎤 Dạng 2 · Nghe câu hỏi – trả lời</b><div class="muted">根据问题进行口头回答</div><small>60 giây/câu</small></button></div></div>
+      <div style="margin-top:14px"><b>2. Từ vựng mục tiêu</b><p class="muted">Chọn các từ học sinh cần vận dụng.</p><div style="display:flex;flex-wrap:wrap;gap:7px">${words.map(w=>`<label class="pill" style="cursor:pointer"><input type="checkbox" data-word="${esc(w.hanzi)}" ${selected.includes(w.hanzi)?'checked':''}> ${esc(w.hanzi)} <small>${esc(w.pinyin||'')}</small></label>`).join('')}</div></div>
+      <div style="margin-top:14px"><b>3. Câu hỏi và đáp án tham khảo</b><p class="muted" style="font-size:.84rem">Mỗi dòng: câu hỏi tiếng Trung | đáp án. Dạng 1 nhập từ/cụm từ; Dạng 2 nhập câu trả lời mẫu. Nhiều đáp án cách nhau bằng dấu /.</p><textarea id="qs" rows="7" style="width:100%;padding:12px;border:1px solid #dce5ef;border-radius:10px;font:inherit;line-height:1.7">${esc(sample)}</textarea></div>
+      <div class="soft" style="padding:12px;margin-top:12px"><b>Thiết lập tự động</b><div class="muted">${mode==='scene'?25:60} giây/câu · Gemini TTS đọc câu hỏi · học sinh trả lời bằng micro · AI nhận dạng và đánh giá.</div></div>
+      <button class="btn block" id="open" style="margin-top:14px">▶ Mở phòng Live</button></div></div>`);
+    $('#bk').onclick=()=>viewTeacher('overview'); $('#les').onchange=e=>{lid=e.target.value;selected=[];draw();};
+    root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;draw();});
+    root.querySelectorAll('[data-word]').forEach(c=>c.onchange=()=>{selected=Array.from(root.querySelectorAll('[data-word]:checked')).map(x=>x.dataset.word);});
+    $('#open').onclick=async()=>{const lesson=lessons.find(l=>l.id===lid)||{words:[]};const targetWords=(lesson.words||[]).filter(w=>selected.includes(w.hanzi)).map(w=>({hanzi:w.hanzi,pinyin:w.pinyin,vi:w.vi}));
+      const questions=($('#qs').value||'').split('\n').map(x=>x.trim()).filter(Boolean).map((line,i)=>{const a=line.split('|'),zh=(a.shift()||'').trim(),refs=(a.join('|')||'').split('/').map(x=>x.trim()).filter(Boolean);return{id:'q'+(i+1),zh,type:mode==='scene'?'scene':'qa',referenceAnswers:refs,targetWords:mode==='scene'?refs:targetWords.map(w=>w.hanzi),timeLimit:mode==='scene'?25:60};}).filter(q=>q.zh);
+      if(!targetWords.length)return toast('Hãy chọn ít nhất một từ vựng mục tiêu.');if(!questions.length||questions.some(q=>!q.referenceAnswers.length))return toast('Mỗi câu cần có đáp án tham khảo sau dấu |.');
+      const btn=$('#open');btn.disabled=true;btn.textContent='Đang mở phòng…';try{const ps=await partsCol(STATE.code).get();if(!ps.empty){const b=db.batch();ps.docs.forEach(d=>b.delete(d.ref));await b.commit();}const ts=await turnsCol(STATE.code).get();if(!ts.empty){const b=db.batch();ts.docs.forEach(d=>b.delete(d.ref));await b.commit();}
+        await liveRef(STATE.code).set({status:'open',lessonTitle:lesson.title||'',greeting:'大家好！准备好了吗？我们开始练习吧。',questions,targetWords,mode,phaseIndex:1,curIndex:0,startedAt:now(),endedAt:null,teacherName:(STATE.me&&STATE.me.name)||'',version:2});toast('Đã mở phòng Live 🎉');liveTeacherConsole();
+      }catch(e){btn.disabled=false;btn.textContent='▶ Mở phòng Live';toast(authErr(e));}};
+  } draw();
 }
 function liveTeacherConsole(){
   liveCleanup(); ensureLiveCss(); STATE._liveUnsub=[];
