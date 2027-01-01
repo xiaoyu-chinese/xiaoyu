@@ -599,99 +599,79 @@ function pageMyWords(){
 /* ================= LỚP HỌC TRỰC TUYẾN (đang xây dựng) ================= */
 function pageClassroom(){
   liveCleanup(); ensureLiveCss(); STATE._liveUnsub=[];
-  let room=null, joined=false, lastIdx=-1, lastStatus='', submitted=false, roomSyncError='';
-  function speakCur(){ if(room&&room.status==='started'){ const q=(room.questions||[])[room.curIndex]; if(q)aiSpeak(q.zh); } }
+  let room=null, joined=false, studentIndex=0, lastStatus='', lastSpokenIndex=-1;
+  let recording=false, saving=false, grading=false;
+  const ownTurns=new Map();
+  function currentQuestion(){return (room&&room.questions||[])[studentIndex]||null;}
+  function speakCurrent(){const q=currentQuestion();if(room&&room.status==='started'&&q&&lastSpokenIndex!==studentIndex){lastSpokenIndex=studentIndex;aiSpeak(q.zh);}}
   function paint(){
-    if(roomSyncError){
-      shell(`<div class="xcard center" style="padding:32px 22px"><div class="big">⚠️</div><h2 style="margin-top:8px">Không thể kết nối lớp Live</h2><p class="muted" style="max-width:520px;margin:10px auto">${esc(roomSyncError)}</p><button class="btn" id="live-retry">Thử kết nối lại</button></div>`);
-      const retry=$('#live-retry'); if(retry)retry.onclick=()=>pageClassroom(); return;
-    }
     if(!room||!['waiting','started','open'].includes(room.status)){
       shell(`<div class="xcard center" style="padding:40px 22px"><div class="big">🖥️</div><h2 style="margin-top:8px">Lớp Live</h2><p class="muted" style="max-width:420px;margin:10px auto 0">Chưa có buổi học nào đang diễn ra.<br>Vui lòng chờ giáo viên mở lớp.</p><span class="pill" style="margin-top:12px;display:inline-block">⏳ Đang chờ…</span></div>`); joined=false; return;
     }
     if(!joined){
       shell(`<div class="xcard" style="padding:0;overflow:hidden"><div class="live-join"><h2 style="margin:0">Lớp Live – ${esc(STATE.codeShort||STATE.code)}</h2><span class="chip ${room.status==='waiting'?'b':'g'}" style="margin-top:6px;display:inline-block">${room.status==='waiting'?'● Phòng chờ':'● Đang luyện tập'}</span><p style="margin-top:12px;font-size:1.15rem"><b>${esc(room.lessonTitle||'')}</b></p><p class="muted">${(room.questions||[]).length} câu luyện tập · GV ${esc(room.teacherName||'')}</p><button class="btn block" id="join" style="margin-top:14px">▶ Tham gia phòng</button></div></div>`);
-      const j=$('#join'); if(j)j.onclick=async()=>{ try{ await partsCol(STATE.code).doc(STATE.sid).set({name:(ME&&ME.name)||'',state:'listening',answered:0,joinedAt:now(),studentIndex:0}); joined=true; submitted=false; paint(); }catch(e){ toast(authErr(e)); } };
+      const j=$('#join'); if(j)j.onclick=async()=>{try{const ref=partsCol(STATE.code).doc(STATE.sid);const snap=await ref.get();const old=snap.exists?snap.data():{};studentIndex=Math.max(0,Math.min(Number(old.studentIndex)||0,(room.questions||[]).length));await ref.set({name:(ME&&ME.name)||'',state:'listening',answered:Number(old.answered)||0,joinedAt:old.joinedAt||now(),studentIndex,submitted:false},{merge:true});joined=true;paint();if(room.status==='started')setTimeout(speakCurrent,300);}catch(e){toast(authErr(e));}};
       return;
     }
     if(room.status==='waiting'||room.status==='open'){
-      shell(`<div class="xcard center" style="padding:30px"><div class="live-head"><b>🔴 LIVE · ${esc(STATE.codeShort||STATE.code)}</b></div><div style="margin:12px">${liveStage('')}</div><h3>Đang chờ giáo viên bắt đầu</h3><p class="muted">AI chưa đọc câu hỏi. Khi giáo viên nhấn “Bắt đầu buổi học”, hoạt động sẽ tự động bắt đầu trên màn hình của bạn.</p><span class="pill">⏳ Phòng chờ</span></div>`); return;
+      shell(`<div class="xcard center" style="padding:30px"><div class="live-head"><b>🔴 LIVE · ${esc(STATE.codeShort||STATE.code)}</b></div><div style="margin:12px">${liveStage('')}</div><h3>Đang chờ giáo viên bắt đầu</h3><p class="muted">AI chưa đọc câu hỏi. Khi giáo viên nhấn “Bắt đầu buổi học”, hoạt động sẽ tự động bắt đầu trên màn hình của bạn.</p><span class="pill">⏳ Phòng chờ</span></div>`);return;
     }
-    const total=(room.questions||[]).length, q=(room.questions||[])[room.curIndex]||{};
-    const limit=q.type==='scene'?25:60;
-    const remain=Math.max(0,limit-Math.floor((Date.now()-(room.questionStartedAt||room.startedAt||now()))/1000));
-    shell(`<div class="xcard" style="padding:0;overflow:hidden"><div class="live-head"><span><b>🔴 LIVE</b> · ${esc(STATE.codeShort||STATE.code)}</span><span class="muted">${esc(room.lessonTitle||'')}</span></div><div style="margin:12px">${liveStage('')}<div class="muted" style="text-align:center;margin-top:6px">Câu ${room.curIndex+1}/${total} · <b id="student-clock">${remain}s</b></div></div><div id="answerbox" style="padding:0 12px 14px"></div></div>`);
-    renderAnswer(q);
+    const total=(room.questions||[]).length, q=currentQuestion();
+    if(!q){
+      shell(`<div class="xcard center" style="padding:26px"><div class="big">🎉</div><h2>Bạn đã hoàn thành ${total} câu!</h2><p class="muted">Các câu trả lời đã được lưu. Bấm nút bên dưới để AI chấm và chữa toàn bộ bài.</p><div id="grade-progress" class="muted" style="margin:12px 0"></div><button class="btn block coral" id="submit-live" ${grading?'disabled':''}>✨ Nộp bài – AI chấm và chữa</button></div>`);
+      const sb=$('#submit-live');if(sb)sb.onclick=gradeAll;return;
+    }
+    const saved=ownTurns.has(studentIndex);
+    shell(`<div class="xcard" style="padding:0;overflow:hidden"><div class="live-head"><span><b>🔴 LIVE</b> · ${esc(STATE.codeShort||STATE.code)}</span><span class="muted">${esc(room.lessonTitle||'')}</span></div><div style="margin:12px">${liveStage('')}<div class="muted" style="text-align:center;margin-top:6px">Câu ${studentIndex+1}/${total} · Đã lưu ${ownTurns.size}/${total} câu</div></div><div id="answerbox" style="padding:0 12px 14px"></div></div>`);
+    renderAnswer(q,saved);
   }
-  function renderAnswer(q){
-    const box=$('#answerbox'); if(!box)return;
+  function renderAnswer(q,saved){
+    const box=$('#answerbox');if(!box)return;
     const tools=`<div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap"><button class="btn sm" id="show-question">👁 Hiển thị câu hỏi</button><button class="btn sm" id="again">🔊 Nghe lại</button><button class="btn sm" id="dunno">❓ Không hiểu</button></div><div id="feedback" style="margin-top:10px"></div>`;
-    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-    box.innerHTML=`${tools}<button class="btn block coral" id="rec" style="margin-top:10px">🎤 Nhấn để trả lời (nói)</button><p class="muted" style="text-align:center;margin-top:6px;font-size:.8rem">Câu trả lời sẽ được ghi nhận và đánh giá bằng AI.</p>`;
+    box.innerHTML=`${tools}<button class="btn block coral" id="rec" style="margin-top:10px" ${saved?'disabled':''}>${saved?'✅ Đã lưu câu trả lời':'🎤 Nhấn để trả lời (nói)'}</button><div id="next-wrap" style="margin-top:10px"></div>`;
     $('#show-question').onclick=()=>{const bubble=document.querySelector('#stage .live-bubble');if(!bubble)return;const visible=bubble.style.display!=='none';bubble.textContent=visible?'':q.zh;bubble.style.display=visible?'none':'block';$('#show-question').textContent=visible?'👁 Hiển thị câu hỏi':'🙈 Ẩn câu hỏi';};
-    $('#again').onclick=()=>aiSpeak(q.zh); $('#dunno').onclick=()=>$('#show-question').click();
-    const rec=$('#rec'); if(rec)rec.onclick=()=>AI_BASE?aiRecord(q):startRec(q);
+    $('#again').onclick=()=>aiSpeak(q.zh);$('#dunno').onclick=()=>$('#show-question').click();
+    if(saved){showNextButton();return;}
+    const rec=$('#rec');if(rec)rec.onclick=()=>AI_BASE?recordAnswer(q):startRec(q);
   }
-  async function aiRecord(q){
-    const btn=$('#rec'); if(submitted)return;
+  function showNextButton(){
+    const wrap=$('#next-wrap');if(!wrap)return;const total=(room.questions||[]).length;
+    wrap.innerHTML=`<button class="btn block" id="student-next">${studentIndex+1<total?'Câu tiếp theo →':'Hoàn thành phần trả lời ✓'}</button>`;
+    $('#student-next').onclick=async()=>{if(saving||recording)return;const next=studentIndex+1;try{await partsCol(STATE.code).doc(STATE.sid).update({studentIndex:next,state:next>=total?'submitted':'listening',answered:ownTurns.size,submitted:next>=total});studentIndex=next;paint();if(next<total)setTimeout(speakCurrent,300);}catch(e){toast(authErr(e));}};
+  }
+  async function recordAnswer(q){
+    if(saving||ownTurns.has(studentIndex))return;
     if(STATE._mr&&STATE._mr.state==='recording'){try{STATE._mr.stop();}catch(e){}return;}
     let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){const fb=$('#feedback');if(fb)fb.innerHTML='<div class="soft" style="padding:10px">Không truy cập được micro. Hãy cho phép sử dụng micro.</div>';return;}
     let mr;try{mr=new MediaRecorder(stream);}catch(e){stream.getTracks().forEach(t=>t.stop());return startRec(q);}
     STATE._mr=mr;const chunks=[];mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
-    mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());if(STATE._recTimer){clearTimeout(STATE._recTimer);STATE._recTimer=null;}if(btn){btn.disabled=true;btn.textContent='⏳ Đang ghi nhận câu trả lời…';}
-      const fb=$('#feedback');if(fb)fb.innerHTML='<div class="soft" style="padding:12px"><b>⏳ Đang ghi nhận câu trả lời…</b><p class="muted">Đang gửi bản ghi để nhận diện giọng nói.</p></div>';
-      try{let blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});let fname='a.wav';try{blob=await blobToWav(blob);}catch(e){fname='a.webm';}
-        const fd=new FormData();fd.append('file',blob,fname);const r=await fetch(AI_BASE.replace(/\/$/,'')+'/stt',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.error||('STT HTTP '+r.status));
-        const txt=String(d.text||d.transcript||d.transcription||'').trim();if(!txt)throw new Error('Chưa nhận diện được lời nói. Hãy thử ghi âm lại.');await evaluate(q,txt);
-      }catch(e){submitted=false;if(btn){btn.disabled=false;btn.textContent='🎤 Thử ghi âm lại';}if(fb)fb.innerHTML='<div class="soft" style="padding:10px">⚠️ '+esc(e.message||'Không nhận diện được giọng nói.')+'</div>';}
+    mr.onstop=async()=>{recording=false;stream.getTracks().forEach(t=>t.stop());const btn=$('#rec');if(btn){btn.disabled=true;btn.textContent='⏳ Đang nhận diện câu trả lời…';}const fb=$('#feedback');if(fb)fb.innerHTML='<div class="soft" style="padding:12px"><b>⏳ Đang ghi nhận câu trả lời…</b><p class="muted">Đang chuyển giọng nói thành văn bản. Chưa chấm AI.</p></div>';
+      try{let blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});let fname='a.wav';try{blob=await blobToWav(blob);}catch(e){fname='a.webm';}const fd=new FormData();fd.append('file',blob,fname);const r=await fetch(AI_BASE.replace(/\/$/,'')+'/stt',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.error||('STT HTTP '+r.status));const txt=String(d.text||d.transcript||d.transcription||'').trim();if(!txt)throw new Error('Chưa nhận diện được lời nói. Hãy thử ghi âm lại.');await saveAnswer(q,txt);}
+      catch(e){saving=false;if(btn){btn.disabled=false;btn.textContent='🎤 Thử ghi âm lại';}if(fb)fb.innerHTML='<div class="soft" style="padding:10px">⚠️ '+esc(e.message||'Không nhận diện được giọng nói.')+'</div>';}
     };
-    mr.start();liveSetState('recording');partsCol(STATE.code).doc(STATE.sid).update({state:'speaking'}).catch(()=>{});if(btn)btn.textContent='⏹ Đang ghi… nhấn để dừng & gửi';
-    const fb=$('#feedback');if(fb)fb.innerHTML='<p class="muted">🔴 Đang ghi âm… nói xong bấm nút lần nữa để gửi.</p>';
-    STATE._recTimer=setTimeout(()=>{try{if(mr.state==='recording')mr.stop();}catch(e){}},Math.min(60000,(q.type==='scene'?25:60)*1000));
+    mr.start();recording=true;const btn=$('#rec');if(btn)btn.textContent='⏹ Đang ghi… nhấn để dừng & lưu';partsCol(STATE.code).doc(STATE.sid).update({state:'speaking',studentIndex}).catch(()=>{});const fb=$('#feedback');if(fb)fb.innerHTML='<p class="muted">🔴 Đang ghi âm… nói xong bấm nút lần nữa để lưu.</p>';
   }
-  function startRec(q){
-    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;const rec=new SR();STATE._rec=rec;rec.lang='zh-CN';rec.interimResults=false;rec.maxAlternatives=1;const btn=$('#rec');if(btn){btn.disabled=true;btn.textContent='● Đang thu âm…';}liveSetState('recording');
-    rec.onresult=e=>evaluate(q,e.results[0][0].transcript||'');rec.onerror=()=>{if(btn){btn.disabled=false;btn.textContent='🎤 Thử ghi âm lại';}liveSetState('');};try{rec.start();}catch(e){}
+  async function saveAnswer(q,transcript){
+    saving=true;const fb=$('#feedback');if(fb)fb.innerHTML='<div class="soft" style="padding:12px">⏳ Đang lưu câu trả lời…</div>';
+    const id=STATE.sid+'_q'+studentIndex;const ref=turnsCol(STATE.code).doc(id);const payload={uid:STATE.sid,name:(ME&&ME.name)||'',qIndex:studentIndex,qzh:q.zh,qType:q.type||'qa',transcript,status:'submitted',at:now()};
+    try{await ref.set(payload);ownTurns.set(studentIndex,{id,...payload});await partsCol(STATE.code).doc(STATE.sid).update({state:'answered',answered:ownTurns.size,lastTranscript:transcript,lastQuestion:studentIndex});saving=false;if(fb)fb.innerHTML=`<div class="soft" style="padding:12px"><b>🎤 Đã lưu câu trả lời:</b><div style="font-size:1.1rem;margin-top:6px">${esc(transcript)}</div><p class="muted">Bạn có thể chuyển sang câu tiếp theo. AI sẽ chấm sau khi bạn nộp toàn bộ bài.</p></div>`;const rec=$('#rec');if(rec){rec.disabled=true;rec.textContent='✅ Đã lưu câu trả lời';}showNextButton();}
+    catch(e){saving=false;const rec=$('#rec');if(rec){rec.disabled=false;rec.textContent='🎤 Thử lưu lại';}if(fb)fb.innerHTML='<div class="soft" style="padding:10px">Không lưu được câu trả lời: '+esc(authErr(e))+'</div>';}
   }
-  async function evaluate(q,transcript){
-    transcript=String(transcript||'').trim();if(!transcript)return;
-    submitted=true;const fb=$('#feedback');if(fb)fb.innerHTML=`<div class="soft" style="padding:12px"><b>🎤 Đã ghi nhận câu trả lời</b><div style="font-size:1.12rem;margin-top:6px">${esc(transcript)}</div><p class="muted">⏳ AI đang đánh giá câu trả lời…</p></div>`;
-    const partRef=partsCol(STATE.code).doc(STATE.sid);const turnRef=turnsCol(STATE.code).doc();
-    const payload={uid:STATE.sid,name:(ME&&ME.name)||'',qIndex:room.curIndex,qzh:q.zh,qType:q.type||'qa',transcript,status:'evaluating',at:now()};
-    try{await turnRef.set(payload);await partRef.update({state:'evaluating',lastTranscript:transcript,lastQuestion:room.curIndex});}catch(e){}
-    let d={};
-    try{const r=await fetch(AI_BASE.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q.zh,answer:transcript,targets:q.requiredWords||[],referenceAnswers:q.referenceAnswers||[],type:q.type})});d=await r.json();if(!r.ok)throw new Error(d.error||'AI chưa đánh giá được');}
-    catch(e){d={score:0,correct:false,usedTarget:false,level:'Chưa đánh giá được',feedback:'AI đang bận hoặc mất kết nối. Giáo viên có thể xem câu trả lời và đánh giá lại.',error:true};}
-    const score=Math.max(0,Math.min(10,Number(d.score)||0));const feedback=String(d.feedback||'');
-    const result={score,correct:!!d.correct,usedTarget:!!d.usedTarget,feedback,level:String(d.level||''),status:'done'};
-    try{await turnRef.update(result);await partRef.update({state:'answered',answered:firebase.firestore.FieldValue.increment(1)});}catch(e){}
-    if(fb)fb.innerHTML=`<div class="soft" style="padding:12px"><b>🎤 Bạn đã nói:</b><div style="font-size:1.1rem;margin-top:6px">${esc(transcript)}</div><div style="margin-top:8px">${esc(feedback)}</div><div style="margin-top:8px"><span class="pill jade">⭐ ${score}/10</span></div><button class="btn block" id="student-next" style="margin-top:10px">Câu tiếp theo →</button></div>`;
-    const next=$('#student-next');if(next)next.onclick=()=>{const ni=(room.curIndex||0)+1;if(ni<(room.questions||[]).length)liveRef(STATE.code).update({curIndex:ni,questionStartedAt:now()}).catch(()=>{});else toast('Bạn đã hoàn thành phần luyện tập!');};
+  function startRec(q){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Trình duyệt không hỗ trợ ghi âm.');return;}const rec=new SR();STATE._rec=rec;rec.lang='zh-CN';rec.interimResults=false;rec.maxAlternatives=1;rec.onresult=e=>saveAnswer(q,e.results[0][0].transcript||'');rec.onerror=()=>toast('Không nhận diện được giọng nói. Hãy thử lại.');try{rec.start();}catch(e){}}
+  async function gradeAll(){
+    if(grading)return;const total=(room.questions||[]).length;const missing=[];for(let i=0;i<total;i++)if(!ownTurns.has(i))missing.push(i);
+    if(missing.length){toast('Bạn còn '+missing.length+' câu chưa trả lời.');return;}
+    grading=true;const btn=$('#submit-live');if(btn){btn.disabled=true;btn.textContent='⏳ AI đang chấm bài…';}const status=$('#grade-progress');
+    const ordered=[...ownTurns.entries()].sort((a,b)=>a[0]-b[0]);let failed=0;
+    for(let n=0;n<ordered.length;n++){const [i,t]=ordered[n];if(status)status.textContent=`AI đang chấm câu ${n+1}/${ordered.length}…`;try{const q=(room.questions||[])[i];const r=await fetch(AI_BASE.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q.zh,answer:t.transcript,targets:q.requiredWords||[],referenceAnswers:q.referenceAnswers||[],type:q.type})});const d=await r.json();if(!r.ok)throw new Error(d.error||'AI chưa đánh giá được');const score=Math.max(0,Math.min(10,Number(d.score)||0));await turnsCol(STATE.code).doc(t.id).update({score,correct:!!d.correct,usedTarget:!!d.usedTarget,feedback:String(d.feedback||''),level:String(d.level||''),status:'done',gradedAt:now()});}catch(e){failed++;try{await turnsCol(STATE.code).doc(t.id).update({status:'grading_error',feedback:'Chưa chấm được do lỗi kết nối. Giáo viên có thể đánh giá lại.'});}catch(_){}}}
+    grading=false;try{await partsCol(STATE.code).doc(STATE.sid).update({state:failed?'grading_error':'completed',submitted:true,graded:true,gradingErrors:failed});}catch(e){};
+    const box=$('#answerbox');if(box)box.innerHTML=`<div class="soft" style="padding:16px;text-align:center"><div class="big">${failed?'📝':'🎉'}</div><h3>${failed?'Đã nộp bài, còn câu chưa chấm':'Đã chấm xong bài luyện nói!'}</h3><p class="muted">${failed?failed+' câu chưa chấm được. Giáo viên có thể xem lại.':'Bạn có thể xem nhận xét của giáo viên trong buổi học.'}</p></div>`;
   }
-  const roomCode=STATE.code;
-  STATE._liveUnsub.push(liveRef(roomCode).onSnapshot(d=>{
-    roomSyncError='';
-    const previousStatus=lastStatus;
-    room=d.exists?d.data():null;
-    const idxChanged=room&&room.status==='started'&&room.curIndex!==lastIdx;
-    const becameStarted=room&&room.status==='started'&&previousStatus!=='started';
-    lastStatus=room?room.status:'';
-    paint();
-    if(joined&&becameStarted){lastIdx=room.curIndex;setTimeout(speakCur,300);}
-    else if(joined&&idxChanged){lastIdx=room.curIndex;submitted=false;setTimeout(speakCur,300);partsCol(roomCode).doc(STATE.sid).update({state:'listening'}).catch(e=>console.error('Live participant status update failed',e));}
-  },e=>{
-    console.error('Live room listener failed',e);
-    roomSyncError=(e&&e.code==='permission-denied')
-      ?'Tài khoản học sinh không có quyền đọc phòng Live. Hãy kiểm tra quyền đọc classes/{mã lớp}/live/room và quyền thành viên lớp trong Firestore Rules.'
-      :'Mất kết nối với Firestore ('+((e&&e.code)||'unknown')+'). Hãy kiểm tra mạng và thử lại.';
-    paint();
-  }));
-  STATE._liveUnsub.push(partsCol(roomCode).onSnapshot(()=>{},e=>{
-    console.error('Live participants listener failed',e);
-    if(e&&e.code==='permission-denied')toast('Không có quyền đọc danh sách người tham gia Live. Kiểm tra Firestore Rules.');
-  }));
-  LIVE_TIMER=setInterval(()=>{const q=(room&&room.questions||[])[room&&room.curIndex||0];const c=$('#student-clock');if(c&&room&&room.status==='started'&&q){const limit=q.type==='scene'?25:60;const remain=Math.max(0,limit-Math.floor((Date.now()-(room.questionStartedAt||room.startedAt||now()))/1000));c.textContent=remain+'s';}},1000);
+  STATE._liveUnsub.push(liveRef(STATE.code).onSnapshot(d=>{room=d.exists?d.data():null;const status=room?room.status:'';const becameStarted=status==='started'&&lastStatus!=='started';lastStatus=status;paint();if(joined&&becameStarted){lastSpokenIndex=-1;setTimeout(speakCurrent,300);}}));
+  STATE._liveUnsub.push(partsCol(STATE.code).doc(STATE.sid).onSnapshot(d=>{if(d.exists){const data=d.data();if(Number.isFinite(Number(data.studentIndex))&&Number(data.studentIndex)>studentIndex)studentIndex=Number(data.studentIndex);}}));
+  STATE._liveUnsub.push(turnsCol(STATE.code).where('uid','==',STATE.sid).onSnapshot(q=>{q.docs.forEach(d=>{const t=d.data();ownTurns.set(Number(t.qIndex),{id:d.id,...t});});if(joined&&room&&room.status==='started')paint();}));
 }
+
 async function pageTest(){
   shell('<div class="xcard"><p class="muted">Đang tải bài kiểm tra…</p></div>');
   let tests=[],results={};
@@ -2704,13 +2684,13 @@ function liveTeacherConsole(){
       </div>
       ${waiting?`<div class="soft" style="padding:18px;margin-top:12px"><h3 style="margin:0 0 8px">Phòng chờ</h3><div class="spread"><b>${parts.length} học viên đã vào phòng</b><span class="muted">AI chưa đọc câu hỏi</span></div><p class="muted" style="margin:8px 0 14px">Khi học viên đã sẵn sàng, nhấn Bắt đầu buổi học. Đồng hồ và phần đọc Gemini chỉ bắt đầu từ lúc này.</p><button class="btn block coral" id="begin">▶ Bắt đầu buổi học</button></div>`:`<div class="live-grid">
         <main class="soft" style="padding:14px;grid-column:1/-1">
-          <div class="spread"><b>Câu ${room.curIndex+1}/${total}</b><span class="pill" id="qclock">⏱ ${remain}s</span></div>
+          <div class="spread"><b>Câu hỏi tham chiếu ${room.curIndex+1}/${total}</b><span class="pill">Học sinh tự chuyển câu</span></div>
           <div style="margin-top:8px">${liveStage(cur.zh)}</div>
           <div class="row" style="justify-content:center;gap:8px;margin-top:10px"><button class="btn sm" id="prev" ${room.curIndex<=0?'disabled':''}>← Câu trước</button><button class="btn sm" id="say">🔊 Đọc câu</button><button class="btn sm" id="next" ${room.curIndex>=total-1?'disabled':''}>Câu tiếp →</button></div>
           <b style="display:block;margin-top:14px">Danh sách học sinh (${parts.length})</b>
           <div class="tbl-wrap" style="margin-top:6px"><table><tbody>${parts.length?parts.map(p=>`<tr><td><b>${esc(p.name||'')}</b></td><td>${stChip(p.state)}</td><td class="muted">${p.answered||0} lượt</td></tr>`).join(''):'<tr><td class="muted">Chưa có học sinh vào phòng…</td></tr>'}</tbody></table></div>
           <b style="display:block;margin-top:16px">Câu trả lời trực tiếp</b>
-          <div style="display:grid;gap:8px;margin-top:8px">${turns.slice().sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,12).map(t=>`<div class="soft" style="padding:10px"><div class="spread"><b>${esc(t.name||'Học viên')}</b><span class="muted">Câu ${Number(t.qIndex||0)+1}</span></div><div style="font-size:1.05rem;margin-top:5px">${esc(t.transcript||'Đang ghi nhận…')}</div><div class="muted" style="margin-top:4px">${t.status==='evaluating'?'⏳ AI đang đánh giá…':t.feedback?`⭐ ${Number(t.score||0)}/10 · ${esc(t.feedback)}`:'Đã ghi nhận'}</div></div>`).join('')||'<p class="muted">Chưa có câu trả lời.</p>'}</div>
+          <div style="display:grid;gap:8px;margin-top:8px">${turns.slice().sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,12).map(t=>`<div class="soft" style="padding:10px"><div class="spread"><b>${esc(t.name||'Học viên')}</b><span class="muted">Câu ${Number(t.qIndex||0)+1}</span></div><div style="font-size:1.05rem;margin-top:5px">${esc(t.transcript||'Đang ghi nhận…')}</div><div class="muted" style="margin-top:4px">${t.status==='submitted'?'Đã lưu · chờ AI chấm':t.status==='grading_error'?'Chưa chấm được':t.feedback?`⭐ ${Number(t.score||0)}/10 · ${esc(t.feedback)}`:'Đã ghi nhận'}</div></div>`).join('')||'<p class="muted">Chưa có câu trả lời.</p>'}</div>
         </main></div>`}
       <div class="soft" style="padding:12px;margin-top:12px"><b>Thông tin lớp học</b><div class="kv"><span>Tham gia</span><b>${parts.length}</b></div><div class="kv"><span>Đã trả lời</span><b>${answered}</b></div><div class="kv"><span>Tỷ lệ trả lời đúng</span><b>${acc}%</b></div></div>
     </div>`);
@@ -2724,14 +2704,7 @@ function liveTeacherConsole(){
   STATE._liveUnsub.push(turnsCol(STATE.code).onSnapshot(q=>{ turns=q.docs.map(x=>({id:x.id,...x.data()})); paint(); }));
   LIVE_TIMER=setInterval(()=>{
     const c=$('#clk'); if(c&&room&&room.startedAt)c.textContent=fmtClock((Date.now()-room.startedAt)/1000);
-    const q=(room&&room.questions||[])[room&&room.curIndex||0];
-    const qc=$('#qclock');
-    if(qc&&room&&room.status==='started'&&q){
-      const limit=q.type==='scene'?25:60;
-      const remain=Math.max(0,limit-Math.floor((Date.now()-(room.questionStartedAt||room.startedAt||now()))/1000));
-      qc.textContent='⏱ '+remain+'s';
-      if(remain===0&&!autoAdvancing){autoAdvancing=true;const next=(room.curIndex||0)+1;if(next<(room.questions||[]).length)setIdx(next);else liveRef(STATE.code).update({status:'ended',endedAt:now()}).catch(()=>{});setTimeout(()=>{autoAdvancing=false;},1500);}
-    }
+    // Học sinh tự chuyển câu; giáo viên không tự động tăng câu theo đồng hồ.
   },1000);
 }
 function liveReport(){
