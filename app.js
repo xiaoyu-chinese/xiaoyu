@@ -599,9 +599,13 @@ function pageMyWords(){
 /* ================= LỚP HỌC TRỰC TUYẾN (đang xây dựng) ================= */
 function pageClassroom(){
   liveCleanup(); ensureLiveCss(); STATE._liveUnsub=[];
-  let room=null, joined=false, lastIdx=-1, lastStatus='', submitted=false;
+  let room=null, joined=false, lastIdx=-1, lastStatus='', submitted=false, roomSyncError='';
   function speakCur(){ if(room&&room.status==='started'){ const q=(room.questions||[])[room.curIndex]; if(q)aiSpeak(q.zh); } }
   function paint(){
+    if(roomSyncError){
+      shell(`<div class="xcard center" style="padding:32px 22px"><div class="big">⚠️</div><h2 style="margin-top:8px">Không thể kết nối lớp Live</h2><p class="muted" style="max-width:520px;margin:10px auto">${esc(roomSyncError)}</p><button class="btn" id="live-retry">Thử kết nối lại</button></div>`);
+      const retry=$('#live-retry'); if(retry)retry.onclick=()=>pageClassroom(); return;
+    }
     if(!room||!['waiting','started','open'].includes(room.status)){
       shell(`<div class="xcard center" style="padding:40px 22px"><div class="big">🖥️</div><h2 style="margin-top:8px">Lớp Live</h2><p class="muted" style="max-width:420px;margin:10px auto 0">Chưa có buổi học nào đang diễn ra.<br>Vui lòng chờ giáo viên mở lớp.</p><span class="pill" style="margin-top:12px;display:inline-block">⏳ Đang chờ…</span></div>`); joined=false; return;
     }
@@ -664,8 +668,28 @@ function pageClassroom(){
     if(fb)fb.innerHTML=`<div class="soft" style="padding:12px"><b>🎤 Bạn đã nói:</b><div style="font-size:1.1rem;margin-top:6px">${esc(transcript)}</div><div style="margin-top:8px">${esc(feedback)}</div><div style="margin-top:8px"><span class="pill jade">⭐ ${score}/10</span></div><button class="btn block" id="student-next" style="margin-top:10px">Câu tiếp theo →</button></div>`;
     const next=$('#student-next');if(next)next.onclick=()=>{const ni=(room.curIndex||0)+1;if(ni<(room.questions||[]).length)liveRef(STATE.code).update({curIndex:ni,questionStartedAt:now()}).catch(()=>{});else toast('Bạn đã hoàn thành phần luyện tập!');};
   }
-  STATE._liveUnsub.push(liveRef(STATE.code).onSnapshot(d=>{const prev=room;room=d.exists?d.data():null;const idxChanged=room&&room.status==='started'&&room.curIndex!==lastIdx;const becameStarted=room&&room.status==='started'&&lastStatus!=='started';lastStatus=room?room.status:'';paint();if(joined&&becameStarted){lastIdx=room.curIndex;setTimeout(speakCur,300);}else if(joined&&idxChanged){lastIdx=room.curIndex;submitted=false;setTimeout(speakCur,300);partsCol(STATE.code).doc(STATE.sid).update({state:'listening'}).catch(()=>{});}}));
-  STATE._liveUnsub.push(partsCol(STATE.code).onSnapshot(()=>{}));
+  const roomCode=STATE.code;
+  STATE._liveUnsub.push(liveRef(roomCode).onSnapshot(d=>{
+    roomSyncError='';
+    const previousStatus=lastStatus;
+    room=d.exists?d.data():null;
+    const idxChanged=room&&room.status==='started'&&room.curIndex!==lastIdx;
+    const becameStarted=room&&room.status==='started'&&previousStatus!=='started';
+    lastStatus=room?room.status:'';
+    paint();
+    if(joined&&becameStarted){lastIdx=room.curIndex;setTimeout(speakCur,300);}
+    else if(joined&&idxChanged){lastIdx=room.curIndex;submitted=false;setTimeout(speakCur,300);partsCol(roomCode).doc(STATE.sid).update({state:'listening'}).catch(e=>console.error('Live participant status update failed',e));}
+  },e=>{
+    console.error('Live room listener failed',e);
+    roomSyncError=(e&&e.code==='permission-denied')
+      ?'Tài khoản học sinh không có quyền đọc phòng Live. Hãy kiểm tra quyền đọc classes/{mã lớp}/live/room và quyền thành viên lớp trong Firestore Rules.'
+      :'Mất kết nối với Firestore ('+((e&&e.code)||'unknown')+'). Hãy kiểm tra mạng và thử lại.';
+    paint();
+  }));
+  STATE._liveUnsub.push(partsCol(roomCode).onSnapshot(()=>{},e=>{
+    console.error('Live participants listener failed',e);
+    if(e&&e.code==='permission-denied')toast('Không có quyền đọc danh sách người tham gia Live. Kiểm tra Firestore Rules.');
+  }));
   LIVE_TIMER=setInterval(()=>{const q=(room&&room.questions||[])[room&&room.curIndex||0];const c=$('#student-clock');if(c&&room&&room.status==='started'&&q){const limit=q.type==='scene'?25:60;const remain=Math.max(0,limit-Math.floor((Date.now()-(room.questionStartedAt||room.startedAt||now()))/1000));c.textContent=remain+'s';}},1000);
 }
 async function pageTest(){
